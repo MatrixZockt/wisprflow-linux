@@ -248,7 +248,7 @@ headerbar .window-btn.window-close:hover image { color: #FFFFFF; }
     font-weight: 600;
     box-shadow: none;
 }
-.btn-soft:hover { background-color: #EEEBE3; }
+.btn-soft:hover { background-color: #E6E2D8; }
 .btn-ghost {
     background: transparent;
     background-image: none;
@@ -573,7 +573,7 @@ levelbar > trough > block.empty { background-color: transparent; min-height: 8px
     color: #57535C;
 }
 .auth-link:hover { color: #1A1A1A; background-color: transparent; }
-.auth-note { border-top: 1px solid rgba(23, 18, 13, 0.08); padding-top: 16px; }
+.auth-note { border-top: 1px solid rgba(23, 18, 13, 0.08); padding-top: 24px; }
 
 scrollbar { background: transparent; }
 scrollbar slider {
@@ -583,6 +583,35 @@ scrollbar slider {
     min-height: 24px;
 }
 scrollbar slider:hover { background-color: rgba(23, 18, 13, 0.26); }
+
+/* ---------------------------------------------------------------- feedback */
+/* One language for every control. A control fades its surface over 120ms, one
+   step on hover and a second, deeper step while held; nothing jumps between
+   states the way a bare theme does. Flow's own controls behave this way, and
+   mixing instant and animated ones is what made the window feel piecemeal. */
+button {
+    transition: background-color 120ms ease-out,
+                color 120ms ease-out,
+                box-shadow 120ms ease-out,
+                opacity 120ms ease-out;
+}
+button:disabled { opacity: 0.45; }
+button:focus-visible { box-shadow: 0 0 0 3px rgba(23, 18, 13, 0.13); }
+
+.btn-dark:active { background-color: #3A3A36; }
+.btn-soft:active { background-color: #DBD6C9; }
+.btn-ghost:active { background-color: rgba(23, 18, 13, 0.12); }
+headerbar button:active { background-color: rgba(23, 18, 13, 0.10); }
+.nav-item:active { background-color: rgba(23, 18, 13, 0.09); }
+.chip:active { background-color: #E2DED4; }
+.state-pill:active { background-color: #DCD7CB; }
+.try-button:active { background-color: #EDEBE4; }
+.hist-row:active { background-color: #EFEDE7; }
+.notetaker-card:active { background-color: #E9E8E2; }
+.option:active { border-color: rgba(23, 18, 13, 0.22); }
+dropdown > button:active,
+dropdown popover row:active { background-color: #E9E6DE; }
+.auth-link:active { background-color: rgba(23, 18, 13, 0.05); }
 """
 
 # Applied on top of the light palette when the moon button is used. Every
@@ -629,6 +658,8 @@ window.dark .promo { background-color: #26212E; border-color: #382C46; }
 window.dark .promo-link { color: #C9BFD6; }
 window.dark .panel,
 window.dark .tile,
+window.dark .option:hover { border-color: rgba(255, 255, 255, 0.20); }
+window.dark .option:active { border-color: rgba(255, 255, 255, 0.34); }
 window.dark .option,
 window.dark .settings-card { background-color: #232321; border-color: rgba(255, 255, 255, 0.09); }
 window.dark .option.active { background-color: #1E2C2B; border-color: #7FC7C4; }
@@ -721,6 +752,24 @@ window.dark .auth-hint { color: #8E8C85; }
 window.dark .auth-link:hover { color: #F1EFEA; }
 window.dark .auth-spinner { color: #A5A39C; }
 window.dark .auth-note { border-color: rgba(255, 255, 255, 0.09); }
+
+/* The same feedback, on the dark palette. */
+window.dark button:focus-visible { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16); }
+window.dark .btn-dark:hover { background-color: #FBF9F4; }
+window.dark .btn-dark:active { background-color: #E2DFD6; }
+window.dark .btn-soft:hover { background-color: #343431; }
+window.dark .btn-soft:active { background-color: #3D3D39; }
+window.dark .btn-ghost:active { background-color: rgba(255, 255, 255, 0.12); }
+window.dark headerbar button:active { background-color: rgba(255, 255, 255, 0.12); }
+window.dark .nav-item:active { background-color: rgba(255, 255, 255, 0.10); }
+window.dark .chip:active { background-color: #3A3A36; }
+window.dark .state-pill:active { background-color: #3A3A36; }
+window.dark .try-button:active { background-color: #343431; }
+window.dark .hist-row:active { background-color: rgba(255, 255, 255, 0.09); }
+window.dark .notetaker-card:active { background-color: #333330; }
+window.dark dropdown > button:active,
+window.dark dropdown popover row:active { background-color: #343431; }
+window.dark .auth-link:active { background-color: rgba(255, 255, 255, 0.08); }
 """
 
 
@@ -1217,7 +1266,7 @@ class MainWindow(Adw.ApplicationWindow):
         card.append(self.auth_cancel)
 
         note = _box(Gtk.Orientation.VERTICAL, 8, "auth-note")
-        note.set_margin_top(32)
+        note.set_margin_top(30)
         note.set_margin_start(2)
         note.set_margin_end(2)
         disclaimer = _label(
