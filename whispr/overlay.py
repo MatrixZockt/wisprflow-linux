@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wispr Flow for Linux overlay indicator.
+"""Wispr Flow overlay indicator.
 
 A small always-on-top pill drawn with GTK4 + gtk4-layer-shell. It is a separate
 process on purpose: the daemon stays headless, and this can run with the system

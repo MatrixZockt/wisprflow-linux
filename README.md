@@ -81,7 +81,7 @@ machine.
 
 ## What it does (and how it compares)
 
-| Wispr Flow on macOS/Windows | Wispr Flow for Linux (this client) |
+| Wispr Flow on macOS/Windows | this client on Linux |
 |---|---|
 | Hold-to-talk in every app | ✅ global push-to-talk via `evdev` — terminals, browsers, games, Electron, anything with a cursor |
 | Their server-side model and formatting | ✅ the same `api.wisprflow.ai` dictation endpoint, with your login |
@@ -187,7 +187,7 @@ Hold **Right Ctrl**, speak, release. Text lands at the cursor.
 `whispr desktop` (run by the installer) adds a **Wispr Flow** entry to your app
 launcher with the Flow icon, plus an XDG autostart entry that starts the
 dictation daemon at login. The entry is named after the GTK application id
-(`io.github.matrixzockt.Wispr.desktop`) so Wayland panels match the running
+(`io.github.matrixzockt.WisprFlow.desktop`) so Wayland panels match the running
 window to it,
 and it launches through `~/.local/bin/wispr-flow` — a path without spaces, which
 is what app menus that probe `Exec` need. The icon is installed as both a
@@ -581,7 +581,7 @@ This is an independent, unofficial client. The short version:
 their trademarks, used only to say what this interoperates with.
 - **Their branding, by design.** The window wears Flow's own name, waveform and
   icon because that is the product it signs in to and the screen users recognise.
-  The application id (`io.github.matrixzockt.Wispr`) is this project's own, not
+  The application id (`io.github.matrixzockt.WisprFlow`) is this project's own, not
   theirs, and the marks are  theirs, not ours — see [NOTICE.md](NOTICE.md) if you
   redistribute, because the licence grants no trademark rights. Shipping a client
   under another company's name is the single biggest legal exposure here; it is a
@@ -604,14 +604,13 @@ reverse-engineering statement, takedown policy and limitation of liability, and
 
 ## License
 
-The project is **source-available under the Wispr Flow for Linux Personal-Use
-Licence 1.0** — see [LICENSE](LICENSE). In short: use it yourself, free of
-charge, on your own machines; modify it for yourself; share an unmodified copy
-for free with the licence and notices intact. You may **not** sell it, resell
-it, charge for it, host it as a service, publish a modified build, or use
-Wispr AI's name or marks to promote a copy, and you get it with **no
-warranty**. It is not an open-source licence, so it is not intended for
-distribution packaging.
+The project is **source-available under the Wispr Flow Personal-Use Licence
+1.0** — see [LICENSE](LICENSE). In short: use it yourself, free of charge, on
+your own machines; modify it for yourself; share an unmodified copy for free
+with the licence and notices intact. You may **not** sell it, resell it, charge
+for it, host it as a service, publish a modified build, or use Wispr AI's name
+or marks to promote a copy, and you get it with **no warranty**. It is not an
+open-source licence, so it is not intended for distribution packaging.
 
 The authors stop distributing the project on request from Wispr AI or any other
 rights holder — see section 6 of the licence and [DISCLAIMER.md](DISCLAIMER.md).

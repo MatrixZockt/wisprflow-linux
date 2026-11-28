@@ -231,7 +231,7 @@ def render_page(page: str) -> int:
     notes = store.recent_notes(10)
     note = next((item for item in notes if item.title == NOTE_TITLE), notes[0])
 
-    app_mod.APP_ID = "io.github.matrixzockt.WisprRenderScreenshots"
+    app_mod.APP_ID = "io.github.matrixzockt.WisprFlowRenderScreenshots"
     app_mod._window_size = lambda: ((width, height), (860, 560))
     Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
     app = app_mod.WisprApp()

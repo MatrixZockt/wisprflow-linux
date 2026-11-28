@@ -1,3 +1,3 @@
-"""Wispr Flow for Linux — an open-source, unofficial client for Wispr Flow."""
+"""Wispr Flow — an open-source, unofficial Linux client for Wispr Flow."""
 
 __version__ = "0.1.3"

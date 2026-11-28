@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wispr Flow for Linux installer.
+# Wispr Flow installer.
 #
 #   ./install.sh                 install the native client
 #   ./install.sh --local-whisper  also build whisper.cpp + download the model
@@ -112,7 +112,7 @@ if [ "$WITH_SERVICE" = "1" ]; then
   say "Installing systemd user service"
   cat > "$unit_dir/whispr.service" <<EOF
 [Unit]
-Description=Wispr Flow for Linux dictation daemon (cloud + optional local Whisper)
+Description=Wispr Flow dictation daemon (cloud + optional local Whisper)
 Documentation=file://$ROOT/README.md
 After=graphical-session.target pipewire.service
 PartOf=graphical-session.target

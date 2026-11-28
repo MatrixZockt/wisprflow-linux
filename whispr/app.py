@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Wispr Flow for Linux desktop app — GTK4.
+"""Wispr Flow desktop app — GTK4.
 
 The layout mirrors the real Wispr Flow desktop Hub: a warm canvas with a
 sidebar (wordmark, plan pill, navigation, plan card) and a white content card
@@ -57,7 +57,7 @@ from whispr import (  # noqa: E402
 # Our own application id. It deliberately does not sit in Wispr AI's namespace:
 # the desktop file, the window's WM class and the launcher icon all derive from
 # it, and an app that claims their id is claiming their identity.
-APP_ID = "io.github.matrixzockt.Wispr"
+APP_ID = "io.github.matrixzockt.WisprFlow"
 
 CSS = """
 /* Figtree is the typeface the real Flow desktop app ships (first family in

@@ -7,10 +7,10 @@ situation, talk to a lawyer qualified in your jurisdiction.
 
 ## 1. Not affiliated with Wispr AI
 
-Wispr Flow for Linux ("the Software") is an independent, unofficial, community
-project. It is not produced, endorsed, sponsored, certified, or supported by
-Wispr AI, the makers of Wispr Flow, and it is not part of their product line.
-Nobody at Wispr AI has reviewed this code. Do not ask them for support with it.
+Wispr Flow ("the Software") is an independent, unofficial, community project. It
+is not produced, endorsed, sponsored, certified, or supported by Wispr AI, the
+makers of Wispr Flow, and it is not part of their product line. Nobody at Wispr
+AI has reviewed this code. Do not ask them for support with it.
 
 "Wispr", "Wispr Flow" and the Flow logo are trademarks or registered trademarks
 of Wispr AI. They are used in this repository only in their descriptive,

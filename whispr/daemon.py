@@ -1,4 +1,4 @@
-"""Wispr Flow for Linux daemon: hotkey -> microphone -> Whisper -> focused window."""
+"""Wispr Flow daemon: hotkey -> microphone -> Whisper -> focused window."""
 
 from __future__ import annotations
 

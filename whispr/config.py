@@ -1,4 +1,4 @@
-"""Configuration loading, defaults and paths for Wispr Flow for Linux."""
+"""Configuration loading, defaults and paths for Wispr Flow."""
 
 from __future__ import annotations
 
@@ -266,7 +266,7 @@ class Config:
         path = path or config_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         header = (
-            "# Wispr Flow for Linux configuration\n"
+            "# Wispr Flow configuration\n"
             "# Regenerate defaults with: whispr config --reset\n"
             "# Full reference: config.example.toml\n\n"
         )
