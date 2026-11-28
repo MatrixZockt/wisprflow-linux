@@ -114,7 +114,7 @@ Hold **Right Ctrl**, speak, release. Text lands at the cursor.
 
 | Command | What it does |
 |---|---|
-| `wispr-flow` | open the desktop app (the **Wispr Flow** entry in your app launcher) |
+| `wispr-flow` | open the desktop app (the **Whispr** entry in your app launcher) |
 | `whispr desktop` | reinstall the launcher entry, icon and daemon autostart (`--remove`) |
 | `whispr login` | sign in to Wispr Flow (`--force` to re-auth) |
 | `whispr account` | show the signed-in account, token lifetime and backend |
@@ -134,10 +134,11 @@ Hold **Right Ctrl**, speak, release. Text lands at the cursor.
 
 ### Desktop app
 
-`whispr desktop` (run by the installer) adds a **Wispr Flow** entry to your app
-launcher with Wispr Flow's own icon, plus an XDG autostart entry that starts the
+`whispr desktop` (run by the installer) adds a **Whispr** entry to your app
+launcher with the project's own icon, plus an XDG autostart entry that starts the
 dictation daemon at login. The entry is named after the GTK application id
-(`ai.whispr.Whispr.desktop`) so Wayland panels match the running window to it,
+(`io.github.matrixzockt.Whispr.desktop`) so Wayland panels match the running
+window to it,
 and it launches through `~/.local/bin/wispr-flow` — a path without spaces, which
 is what app menus that probe `Exec` need.
 
@@ -441,6 +442,10 @@ This is an independent, unofficial client. The short version:
 
 - **Not affiliated.** No connection to Wispr AI. "Wispr" and "Wispr Flow" are
 their trademarks, used only to say what this interoperates with.
+- **Not a look-alike.** The app has its own name, window title, application id
+  and icon, and none of their assets are bundled. Renaming yourself after another
+  company is the fastest way to turn a takedown letter into a lawsuit; this
+  project deliberately doesn't do it.
 - **Your account, your risk.** The client talks to their private API as their
 Windows build. That may violate their terms of service, and they can change the
 API or suspend an account at any time. Use your own account, never someone

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Whispr installer.
 #
-#   ./install.sh                 install the native Wispr Flow client
+#   ./install.sh                 install the native client
 #   ./install.sh --local-whisper  also build whisper.cpp + download the model
 #   ./install.sh --cpu           local build without a GPU backend
 #   ./install.sh --service       also install a systemd user service (autostart)

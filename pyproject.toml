@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "whispr"
 version = "0.1.0"
-description = "Open-source Wispr Flow for Linux: hold a key, speak, and your words appear in any app."
+description = "A native Linux desktop client for Wispr Flow: hold a key, speak, and your words appear in any app."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -26,7 +26,7 @@ dev = ["pytest>=8"]
 whispr = "whispr.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/whispr-linux/whispr"
+Homepage = "https://github.com/MatrixZockt/wisprflow-linux"
 
 [tool.hatch.build.targets.wheel]
 packages = ["whispr"]
