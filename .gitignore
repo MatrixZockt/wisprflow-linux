@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+# whisper.cpp source + build artifacts (fetched by scripts/build-whisper.sh)
+vendor/whisper.cpp/
+# local models
+models/
+*.bin
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+*.wav
+*.log
+.env
+
+# Freebuff project marker
+.freebuff/

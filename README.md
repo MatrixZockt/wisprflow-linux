@@ -1,0 +1,434 @@
+# Whispr
+
+**Wispr Flow on Linux — their real backend, your account, a native Linux client.**
+Hold a key, talk naturally, and text appears in whatever app has focus.
+No Wine, no Windows VM, no re-implementation of the model.
+
+```
+ hold Right Ctrl ──▶ mic (PipeWire) ──▶ api.wisprflow.ai /llm/dictation ──▶ paste into any window
+      ▲                                                                            │
+      └────── overlay: resting line ▶ black capsule, live bars · Inserted ────────┘
+```
+
+Also included: a fully offline mode using **whisper.cpp** (the actual OpenAI
+Whisper weights, compiled for your GPU) for when you want nothing to leave the
+machine.
+
+> **Unofficial client.** This project is not affiliated with Wispr Flow. It signs
+> in with your own account through their own device-code flow and calls the same
+> endpoints their desktop app calls. Those endpoints are private, so they can
+> change without notice, and using a third-party client may conflict with their
+> terms of service. If you need a guaranteed-blessed setup, use their official
+> Windows/Mac app. Set `stt.backend = "whispercpp"` for a fully independent,
+> fully open-source path.
+
+## What it does (and how it compares)
+
+| Wispr Flow on macOS/Windows | Whispr on Linux |
+|---|---|
+| Hold-to-talk in every app | ✅ global push-to-talk via `evdev` — terminals, browsers, games, Electron, anything with a cursor |
+| Their server-side model and formatting | ✅ the same `api.wisprflow.ai` dictation endpoint, with your login |
+| Removes fillers, adds punctuation | ✅ server-side, exactly as on Mac/Windows |
+| Personal vocabulary | ✅ `whispr vocab add` — sent as `dictionary_context`; also biases the local engine |
+| Snippets | ✅ `whispr snippet add "my calendar link=https://cal.com/me"` |
+| Tone per app (formal / casual) | ✅ `format.style` → `personalization_style_settings` (default, formal, casual, veryCasual) |
+| 100+ languages | ✅ their language detection, or pin one with `stt.language` |
+| Works with no plugins | ✅ raw input events + clipboard/key injection |
+| Login | ✅ browser device-code flow (`whispr login`), stored owner-only |
+| Local/offline operation | ✅ `stt.backend = "whispercpp"` runs real Whisper on your GPU |
+| Mobile apps, team sync, AI notetaker, meeting recording | ❌ out of scope — this is the dictation workflow |
+
+The default engine is **Wispr Flow's production backend**: audio is encoded as
+16 kHz mono WAV, signed with your access token, and posted to
+`https://api.wisprflow.ai/llm/dictation`. The response carries `asr_text`,
+`llm_text`, the detected language and per-stage timings, and the cleaned
+`llm_text` is what gets inserted. A ten-second clip typically comes back in
+roughly 3 seconds.
+
+For offline use, **whisper.cpp** — the reference C/C++ implementation of
+OpenAI's Whisper — is built locally with CUDA, Vulkan or CPU and keeps the model
+resident in memory.
+
+## Requirements
+
+| Component | Notes |
+|---|---|
+| Linux | Wayland (Hyprland, Sway, KDE, GNOME) or X11 |
+| Audio | PipeWire or PulseAudio (`parec`, `pactl`) |
+| Build (offline mode only) | `cmake`, `g++`, `git`; `nvcc` for CUDA or `glslc` for Vulkan |
+| Hotkey | your user in the `input` group |
+| Insertion | clipboard + `ydotool` paste chord (instant, layout-proof); `wtype`/`xdotool` fallbacks |
+| Clipboard | `wl-clipboard` or `xclip` |
+| Overlay | `python-gobject`, `gtk4`, `gtk4-layer-shell`, `pycairo` |
+| Python | 3.10+ (installer builds a 3.12 venv with `uv`) |
+
+Arch / CachyOS:
+
+```bash
+sudo pacman -S --needed base-devel cmake git cuda pipewire-pulse libpulse \
+  wtype wl-clipboard python-gobject gtk4 gtk4-layer-shell pycairo uv
+sudo usermod -aG input "$USER"    # log out and back in
+```
+
+No NVIDIA? The same commands work with `vulkan-icd-loader` + `shaderc`
+(`glslc`) or with `./install.sh --cpu`.
+
+## Install
+
+```bash
+git clone https://github.com/your-name/whispr && cd whispr
+./install.sh                 # venv + `whispr` on PATH (add --local-whisper for offline)
+whispr login                 # opens wisprflow.ai, approve, done
+whispr doctor                # hotkey, mic, insertion, account
+whispr test                  # record 4 seconds and print the transcript
+whispr up                    # start the daemon (or ./install.sh --service)
+```
+
+`whispr login` uses the same device-code handshake as the desktop app: it opens
+`https://wisprflow.ai/login?device_code=…` in your browser, waits for approval,
+and writes the session to `~/.config/whispr/auth.json` with mode `0600`. Nothing
+else is stored, and no password ever touches this app.
+
+The desktop app (`wispr-flow`) opens on the same sign-in screen and stays there
+until an account is connected; **Sign out** in Settings → Account returns to it
+and stops the dictation daemon. There is no registration in the app — it is an
+unofficial client, so accounts are created on [wisprflow.ai](https://wisprflow.ai).
+
+Want the offline engine too? `./install.sh --local-whisper` builds whisper.cpp
+(native CUDA/Vulkan/CPU) and fetches `large-v3-turbo`. `--no-model` skips the
+574 MB download and `--cpu` forces a CPU-only build for that engine.
+
+`./install.sh --service` installs a systemd user unit so dictation starts with
+your session.
+
+## Use
+
+Hold **Right Ctrl**, speak, release. Text lands at the cursor.
+
+| Command | What it does |
+|---|---|
+| `wispr-flow` | open the desktop app (the **Wispr Flow** entry in your app launcher) |
+| `whispr desktop` | reinstall the launcher entry, icon and daemon autostart (`--remove`) |
+| `whispr login` | sign in to Wispr Flow (`--force` to re-auth) |
+| `whispr account` | show the signed-in account, token lifetime and backend |
+| `whispr logout` | delete the stored session |
+| `whispr toggle` | start/stop without the hotkey (bind it in your compositor) |
+| `whispr status` | daemon state, engine, device, latency, history stats |
+| `whispr history` | recent dictations (`-n 50`, `-s word`, `-c <id>` copies) |
+| `whispr last --inject` | re-insert the previous dictation |
+| `whispr cancel` | discard the recording (or press `Esc` while talking) |
+| `whispr test` | mic + model round-trip, prints raw and cleaned text |
+| `whispr doctor` | every dependency, permission and backend, with fixes |
+| `whispr model --list` | available Whisper models and what is on disk |
+| `whispr vocab add Hyprland NVIDIA` | teach names and jargon |
+| `whispr snippet add "my email=me@example.com"` | spoken shortcuts |
+| `whispr config --set format.style=casual` | change a setting (hot-reloads) |
+| `whispr logs -f` | follow daemon logs |
+
+### Desktop app
+
+`whispr desktop` (run by the installer) adds a **Wispr Flow** entry to your app
+launcher with Wispr Flow's own icon, plus an XDG autostart entry that starts the
+dictation daemon at login. The entry is named after the GTK application id
+(`ai.whispr.Whispr.desktop`) so Wayland panels match the running window to it,
+and it launches through `~/.local/bin/wispr-flow` — a path without spaces, which
+is what app menus that probe `Exec` need.
+
+That login item is on by default, the way Flow registers a new Windows machine,
+and **Settings → System → Launch app at login** (`ui.launch_at_login`) writes or
+removes it. Quitting the app takes the Flow Bar with it: closing the window stops
+the daemon, and the next sign-in brings both back.
+
+The window follows the desktop Hub as it ships on macOS and Windows: the `Flow`
+wordmark with your plan pill, the sidebar (Home, Notetaker, Insights, Dictionary,
+Snippets, Style, Transforms, Scratchpad), the usage card, and a near-white content
+pane with outlined cards. The top bar holds the account button, a light/dark
+toggle and a notification bell. Pages:
+
+- **Home** — a greeting, history grouped by day in one outlined card with a time
+  column, and your totals on the right (words, dictations, wpm, streak) plus a
+  Notetaker card; hover a row for copy, click it to copy the text
+- **Notetaker** — record a meeting or a thought; the microphone and the call's
+  other side are mixed into one track and uploaded through your Flow meeting
+  pipeline (`/api/v1/meetings/*`), and the refined transcript with speaker
+  labels plus the server's summary come back into Notes. When a call app starts
+  using the microphone, the page offers to record
+- **Insights** — words per minute, totals, where you dictate and a streak
+  heatmap read from your account (`/history/stats`, `/api/v1/insights`)
+- **Dictionary** and **Snippets** — the account dictionary
+  (`/api/v1/dictionary/personal`), used by the formatter on the next dictation
+- **Transforms** — copy text in any app, then run one of the presets Flow itself
+  suggests (`/api/v1/transform/suggestions`) or type an instruction such as
+  "Translate to German" into the transform box; both run on their stream
+  endpoint and the rewrite is put back on the clipboard
+- **Scratchpad** — a local notes page that saves as you type
+- **Style** — per-category style and auto cleanup level on your account
+  (`personalization_styles`, `auto_cleanup_level`)
+- **Settings** — a two-pane dialog: General, Notetaker, System, Data & Privacy,
+  Account, About, all writing the same preference fields their client writes
+
+The moon button swaps the whole window to a dark palette and remembers the
+choice (`ui.theme`). The bell keeps a short list of dictation and Notetaker
+events, with an unread badge until you open it.
+
+Clicking the **Shortcut** field turns it into a recorder: it shows *Input your
+shortcut*, you press the keys you want (a modifier released on its own, like
+Right Ctrl, is a valid shortcut), Escape cancels. **Super** is recorded too —
+Super on its own or a chord such as Super + D. Changes save immediately and
+reload the daemon. The app starts the daemon itself if it is not already
+running, so `whispr daemon` is never required.
+
+While the recorder is open it reads the keyboards directly (`/dev/input`)
+instead of relying on its window, so tapping Super still records even though
+that tap opens your desktop's own menu and takes focus away from Flow. If the
+daemon is not running, the app reads the keyboards itself the same way, and
+only falls back to the window when the devices cannot be read at all.
+
+Flow listens to the keyboard rather than owning it, so a Super chord also
+reaches your desktop: Super alone can open the launcher and Super + a key can
+trigger the binding your compositor already has.
+
+### Hyprland
+
+```conf
+exec-once = whispr up
+# Optional second shortcut if you don't want to hold Right Ctrl:
+bind = SUPER, D, exec, whispr toggle
+```
+
+Sway: `exec whispr up`. GNOME/KDE: install with `--service`.
+
+## Configuration
+
+`~/.config/whispr/config.toml` (created on first run).
+
+```toml
+[hotkey]
+keys = ["KEY_RIGHTCTRL"]   # any chord: ["KEY_LEFTMETA", "KEY_SPACE"]
+mode = "hold"              # or "toggle"
+
+[audio]
+source = ""                # empty = system default; see `whispr devices`
+
+[stt]
+backend = "wispr"          # wispr (their servers) | whispercpp | faster | remote
+wispr_timeout = 45         # seconds per dictation request
+language = "auto"          # or en, de, fr, es, ... (100+)
+
+# Only used by the offline whisper.cpp engine:
+model = "large-v3-turbo-q5_0"
+device = "auto"            # auto | cuda | cpu
+initial_prompt = ""        # extra context for names and acronyms
+
+[format]
+remove_fillers = true
+collapse_repeats = true
+smart_punctuation = true
+voice_commands = true      # "new paragraph", "new line", "bullet point"
+style = "default"          # default | formal | casual | very_casual
+per_app = [["kitty", "very_casual"], ["code", "formal"]]
+dictionary = ["Hyprland", "PipeWire"]
+replacements = [["pipe wire", "PipeWire"]]
+
+[inject]
+method = "auto"            # auto | paste | type | ydotool | xdotool
+terminal_paste_shortcut = "ctrl+shift+v"
+
+[ui]
+overlay = true
+sounds = true
+volume = 0.35
+
+[snippets]
+"my calendar link" = "https://cal.com/me"
+"my address" = "1 Main Street, Springfield"
+```
+
+### The Wispr Flow backend
+
+The default path sends audio to Wispr Flow and gets their formatted transcript
+back. Audio is only held in memory; the local SQLite history stores text only
+unless `history.keep_audio` is enabled. If you would rather not send audio to
+their servers, switch to the local engine and nothing leaves the machine:
+
+```bash
+whispr config --set stt.backend=whispercpp
+whispr model --download
+```
+
+Token lifetimes are read from the JWT: `whispr account` shows the remaining
+validity, and `whispr login` refreshes it when it finally expires (roughly a
+week with a normal session).
+
+**History in your account.** A dictation only carries its words to the account
+when the account allows sharing. Flow stores that as one switch in two
+spellings — `share_data: true` / `privacy_mode: false` — and with it off every
+client, Windows and Mac included, uploads usage metadata and no text. The
+Settings switches "Data sharing" and "Privacy mode" here now write both keys
+together, so they can never drift apart. Local history, `whispr history` and
+Insights from `/history/stats` still work with sharing off.
+
+### Offline GPU / model choice
+
+`./install.sh --local-whisper` builds whisper.cpp with CUDA when `nvcc` is present, otherwise
+Vulkan, otherwise CPU. `whispr doctor` reports the active backend; the daemon log
+shows `CUDA0` when the GPU is in use. Switch backends without rebuilding:
+
+```bash
+whispr config --set stt.device=cpu      # force CPU
+whispr model --list                     # small.en, medium, large-v3-turbo, ...
+whispr config --set stt.model=small.en  # English-only, lighter
+```
+
+### Snippets and vocabulary
+
+Snippets expand when you say the phrase (or "insert <phrase>"):
+
+```bash
+whispr snippet add "my calendar link=https://cal.com/me"
+whispr snippet add "signature=Best regards, Alex"
+whispr snippet list
+```
+
+Vocabulary additions are passed to Whisper as context, which makes names and
+jargon much more likely to come out right:
+
+```bash
+whispr vocab add Grafizum Hyprland PipeWire
+```
+
+### Do more with an LLM (offline engines only)
+
+Dictation through your Flow account already comes back formatted by their
+service, and nothing local touches it. The optional polish pass below only
+applies when `stt.backend` is one of the local engines (whisper.cpp,
+faster-whisper, remote Whisper), where no formatter runs:
+
+Deterministic cleanup is the default there. To rewrite self corrections
+("meet at 5… actually 6pm"), enable the polish pass against any
+OpenAI-compatible chat endpoint:
+
+```toml
+[format]
+llm_enabled = true
+llm_url = "https://api.openai.com/v1"
+llm_model = "gpt-4o-mini"
+llm_api_key_env = "WHISPR_API_KEY"
+```
+
+The prompt forbids inventing content and the result is discarded if it grows
+wildly. Put the key in the daemon's environment (systemd `Environment=`) — never
+in the config file.
+
+### Other OpenAI-compatible STT (optional)
+
+```toml
+[stt]
+backend = "remote"
+remote_url = "https://api.openai.com/v1"
+remote_model = "whisper-1"
+remote_api_key_env = "WHISPR_API_KEY"
+```
+
+Useful if you have a Groq/OpenAI key and no Wispr account.
+
+## How it works
+
+| File | Responsibility |
+|---|---|
+| [`whispr/hotkey.py`](whispr/hotkey.py) | evdev chord listener, hot-plug rescan, `Esc` cancel |
+| [`whispr/audio.py`](whispr/audio.py) | `parec` capture, in-memory PCM, level meter, cue tones |
+| [`whispr/wispr_api.py`](whispr/wispr_api.py) | device-code login, token store, `/llm/dictation` client |
+| [`whispr/stt.py`](whispr/stt.py) | engine factory: Wispr Flow (default), whisper.cpp server, faster-whisper, remote |
+| [`whispr/flow.py`](whispr/flow.py) | the account surfaces their client uses: preferences, dictionary, history upload, stats, transforms, meetings |
+| [`whispr/ax.py`](whispr/ax.py) · [`axhelper.py`](whispr/axhelper.py) | focused-field text, caret and selection over AT-SPI, plus password-field detection |
+| [`whispr/screen.py`](whispr/screen.py) | focused-window words for `ocr_context` through grim + tesseract, when installed |
+| [`whispr/textfmt.py`](whispr/textfmt.py) | offline-only cleanup for local engines; server text is never re-cleaned |
+| [`whispr/inject.py`](whispr/inject.py) | wtype/xdotool/ydotool, clipboard paste, terminal detection |
+| [`whispr/daemon.py`](whispr/daemon.py) | state machine, IPC socket, history, overlay lifecycle |
+| [`whispr/overlay.py`](whispr/overlay.py) | GTK4 + layer-shell pill (separate process) |
+| [`whispr/app.py`](whispr/app.py) | GTK4/libadwaita desktop app (dictate, history, settings) |
+| [`whispr/cli.py`](whispr/cli.py) | the `whispr` command, including `app` and `desktop` |
+| [`whispr/doctor.py`](whispr/doctor.py) | diagnostics |
+| [`scripts/build-whisper.sh`](scripts/build-whisper.sh) | native whisper.cpp build (CUDA/Vulkan/CPU) |
+
+Pipeline: hotkey press starts `parec` → release stops it → the WAV goes to
+`api.wisprflow.ai/llm/dictation` with the same context their client sends (window
+app + type, account preferences, dictionary, language, previous turn) → the
+formatted text comes back and is pasted into the focused window unchanged → the
+row is uploaded to `/history/upload` so it appears in your account → a copy stays
+in SQLite (text only, no audio).
+
+## What this Linux client cannot do
+
+Everything that has a matching contract or an operating-system equivalent is
+wired up. What remains below has no usable path on this platform.
+
+| Not available | Why |
+|---|---|
+| Words appearing in the pill while you speak | Their live dictation streams audio as protobuf `flow_api.v1.Payload` packets over a streaming transport, not the JSON `/llm/dictation` call used here, which returns one finished transcript per recording. |
+| Live meeting transcript and live translation during a recording | Same story: their recorder sends each segment to a streaming meeting session with a `translationTarget` and epoch bookkeeping. Notetaker here uploads the finished audio and collects the refined, speaker-labelled transcript and summary; translating a finished transcript works through the transform box. |
+| Text in browsers and Electron apps | Slack, Discord, Chrome and similar do not publish their text over AT-SPI. Focused GTK, Qt and LibreOffice fields are read (see below); those apps fall back to "could not read the field". |
+| Windows-specific plumbing | Global hotkey (evdev vs. Windows hooks), text insertion (wtype/xdotool/clipboard vs. SendInput/UIA), microphone (PipeWire vs. WASAPI), tray, auto-update, code signing. Same behaviour, different mechanism — not a workaround, just the platform. |
+
+What does work natively now:
+
+- **Focused field context.** GTK, Qt and LibreOffice expose the focused field over
+  AT-SPI; `context.textbox_contents` is filled with the text, caret and selection,
+  and a password field is refused before anything is recorded or sent.
+- **Both sides of a call.** Notetaker records the microphone and the default
+  sink's monitor source and mixes them, so the other participants are included
+  (Settings → Notetaker → Call audio).
+- **Call detection.** When a call app starts capturing the microphone, PipeWire
+  reports it and Notetaker offers to record (Settings → Notetaker → Detect calls).
+- **Screen words (`ocr_context`).** When `grim` and `tesseract` are installed, the
+  focused window is read and its words are sent with the dictation, the same
+  context their client sends. Privacy mode turns it off, and a machine without
+  those tools simply sends an empty list.
+
+## Troubleshooting
+
+**Hotkey does nothing** — `whispr listen` shows press/release edges. If devices
+are unreadable: `sudo usermod -aG input $USER`, then log out.
+
+**Text does not appear** — `whispr doctor` shows the insertion method;
+`echo hello | whispr inject` tests it. Wayland pastes with `wl-copy` plus a
+`ydotool` chord (`ydotoold` must be running); X11 uses `xdotool`. `wtype` is
+only tried on US-style layouts — elsewhere it types the wrong characters.
+
+**Nothing recorded** — `whispr devices`, then set `audio.source`.
+
+**"Wispr Flow: not signed in" / HTTP 401** — run `whispr login`. If the token
+expired, `whispr account` shows it; `whispr login --force` re-authorises.
+
+**HTTP 400 input malformed** — their API rejected a request field. Update the
+client; `whispr logs -f` keeps the last daemon error.
+
+**GPU not used** — `whispr doctor` shows the whisper.cpp backend. Rebuild with
+`./scripts/build-whisper.sh --cuda` (needs `nvcc`). CPU still works; `small.en`
+is a good CPU model.
+
+**First dictation is slow** — the model loads into memory once. `whispr up` warms
+it at login; check `whispr logs -f` for `whisper-server ready`.
+
+**Overlay missing** — needs GTK4 + layer-shell for `/usr/bin/python3`
+(`python-gobject gtk4 gtk4-layer-shell pycairo`). Dictation works without it;
+errors appear in the log.
+
+**Wrong names** — `whispr vocab add <name>`; also add them to `initial_prompt`.
+
+## Development
+
+```bash
+uv pip install --python .venv/bin/python -e ".[dev]"
+.venv/bin/python -m pytest -q      # unit tests, no microphone needed
+whispr daemon -v                   # foreground with verbose logs
+```
+
+Only `evdev` is a Python dependency for the default path; the Wispr backend is
+plain HTTPS, and the offline path is compiled C++ with system GTK for the UI.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Whisper model weights are downloaded from Hugging
+Face under their own licenses.

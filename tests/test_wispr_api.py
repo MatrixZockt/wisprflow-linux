@@ -1,0 +1,135 @@
+import base64
+import json
+import time
+
+from whispr import config, wispr_api
+
+
+def make_auth(**overrides):
+    token = overrides.pop("access_token", "header.payload.signature")
+    return wispr_api.Auth(access_token=token, first_name="Ada", last_name="Lovelace", **overrides)
+
+
+def test_login_url_uses_device_code_handshake():
+    url = wispr_api.login_url("abc-123")
+    assert url.startswith("https://wisprflow.ai/login?")
+    assert "device_code=abc-123" in url
+    assert "auto_signin=true" in url
+    # A third-party client must not claim trial bonuses.
+    assert "grant_weekly_bonus" not in url
+
+
+def test_login_stops_when_the_ui_cancels(monkeypatch):
+    monkeypatch.setattr(wispr_api, "open_browser", lambda url: True)
+    events = []
+    try:
+        wispr_api.login(
+            on_event=lambda level, message: events.append((level, message)),
+            interval=0,
+            timeout=5,
+            cancelled=lambda: True,
+        )
+    except wispr_api.WisprAuthError as exc:
+        assert "cancel" in str(exc)
+    else:
+        raise AssertionError("a cancelled login must not wait for the browser")
+    # The link is still emitted first, so the UI can offer it as a fallback.
+    assert any(level == "url" for level, _message in events)
+
+
+def test_jwt_expiry_is_read_from_claims():
+    claims = {"exp": 1893456000}
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    assert wispr_api._jwt_expiry(f"x.{payload}.y") == 1893456000.0
+    assert wispr_api._jwt_expiry("not-a-jwt") == 0.0
+
+
+def test_auth_from_poll_requires_token():
+    auth = wispr_api.Auth.from_poll(
+        {"status": "complete", "access_token": "tok", "refresh_token": "ref"}
+    )
+    assert auth.access_token == "tok"
+    assert auth.refresh_token == "ref"
+
+
+def test_auth_roundtrip_is_owner_only(tmp_path, monkeypatch):
+    monkeypatch.setattr(wispr_api.config, "config_dir", lambda: tmp_path)
+    auth = make_auth(expires_at=time.time() + 3600, email="a@example.com")
+    path = wispr_api.save_auth(auth)
+    assert path.exists()
+    assert (path.stat().st_mode & 0o777) == 0o600
+    loaded = wispr_api.load_auth()
+    assert loaded is not None
+    assert loaded.email == "a@example.com"
+    assert not loaded.expired()
+    wispr_api.clear_auth()
+    assert wispr_api.load_auth() is None
+
+
+def test_dictation_request_matches_desktop_schema():
+    auth = make_auth(user_id="user-1")
+    request = wispr_api.build_dictation_request(
+        auth,
+        b"RIFFxxxx",
+        language="de",
+        dictionary=["Hyprland"],
+        app_name="kitty",
+        style="casual",
+    )
+    assert request["access_token"] == auth.access_token
+    assert base64.b64decode(request["audio"]) == b"RIFFxxxx"
+    assert request["pipeline"] == ["transcribe", "align", "format"]
+    assert request["language"] == ["de"]
+    assert request["context"]["dictionary_context"] == ["Hyprland"]
+    assert request["context"]["app"]["name"] == "kitty"
+    assert request["context"]["app"]["type"] == "other"
+    assert request["app"] == "other"
+    assert request["context"]["content_text"] is None
+    assert request["user"]["uuid"] == "user-1"
+    # /llm/dictation validates this against its own platform enum, which has
+    # no Linux value.
+    assert request["metadata"]["client_platform"] == "desktop_windows"
+    style = request["personalization_style_settings"]
+    assert style["generalStyle"] == "CASUAL"
+    assert style["editingStrength"] == "VERBATIM"
+
+
+def test_app_type_only_uses_values_the_server_accepts():
+    from whispr import flow
+
+    assert flow.app_type_for("kitty") == "other"
+    assert flow.app_type_for("Slack") == "messaging"
+    assert flow.app_type_for("thunderbird") == "email"
+    assert flow.app_type_for("chatgpt") == "ai"
+    assert flow.style_category("kitty") == "work"
+    request = wispr_api.build_dictation_request(make_auth(), b"x", app_name="Slack")
+    assert request["app"] == "messaging"
+    assert request["context"]["app"]["type"] == "messaging"
+
+
+def test_auto_language_sends_empty_language_list():
+    request = wispr_api.build_dictation_request(make_auth(), b"x", language="auto")
+    assert request["language"] == []
+
+
+def test_result_text_prefers_formatted_transcript():
+    assert wispr_api.result_text({"status": "formatted", "llm_text": "Hello."}) == "Hello."
+    assert wispr_api.result_text({"status": "raw_transcript", "asr_text": "hello"}) == "hello"
+    assert wispr_api.result_text({"status": "empty"}) == ""
+
+
+def test_result_text_raises_on_error_status():
+    try:
+        wispr_api.result_text({"status": "error", "asr_text": "boom"})
+    except wispr_api.WisprAPIError as exc:
+        assert "boom" in str(exc)
+    else:
+        raise AssertionError("expected WisprAPIError")
+
+
+def test_engine_is_ready_only_when_signed_in(tmp_path, monkeypatch):
+    monkeypatch.setattr(wispr_api.config, "config_dir", lambda: tmp_path)
+    cfg = config.Config({"stt": {"backend": "wispr"}})
+    ready, detail = __import__("whispr.stt", fromlist=["stt"]).engine_ready(cfg)
+    assert not ready
+    assert "login" in detail

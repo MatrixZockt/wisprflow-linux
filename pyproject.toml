@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "whispr"
+version = "0.1.0"
+description = "Open-source Wispr Flow for Linux: hold a key, speak, and your words appear in any app."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Whispr contributors" }]
+keywords = ["dictation", "speech-to-text", "whisper", "wayland", "linux", "voice"]
+# Speech recognition runs in whisper.cpp (built natively, see install.sh),
+# so the Python side stays tiny: only the hotkey listener is native.
+dependencies = [
+    "evdev>=1.7.1",
+]
+
+[project.optional-dependencies]
+# Alternative runner with the same Whisper weights.
+faster = ["faster-whisper>=1.0.3", "numpy>=1.24"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+whispr = "whispr.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/whispr-linux/whispr"
+
+[tool.hatch.build.targets.wheel]
+packages = ["whispr"]
+
+[tool.hatch.build.targets.sdist]
+include = ["whispr", "README.md", "LICENSE"]
