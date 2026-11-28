@@ -19,7 +19,7 @@ what this is. It is a third-party client — not Wispr AI's product.
 | **Fully offline mode** | `stt.backend = "whispercpp"` — local Whisper, nothing leaves the machine |
 | **License** | Source-available, personal use only, no resale — see [LICENSE](LICENSE) |
 
-![The Wispr Flow window on Linux: dictation history on the left, the Your Insights card on the right](docs/home.png?v=2)
+![The Wispr Flow window on Linux: dictation history on the left, the Your Insights card on the right](docs/window-home.png)
 
 ## Screenshots
 
@@ -31,7 +31,7 @@ your total words, pace and streak in the Insights card on the right.
 **Notetaker** — one recorder bar, the next meetings pulled from your calendar,
 and every note whose transcript and summary the account has already written.
 
-![The Notetaker page](docs/notetaker.png?v=2)
+![The Notetaker page](docs/window-notetaker.png)
 
 **A note** — opened full-width the way the hub opens a meeting: the people on
 the call, then **Summary** and **Transcript** as two separate surfaces, so the
@@ -39,20 +39,20 @@ summary never runs into the conversation. The summary keeps its own headings
 and bullets, and the transcript groups consecutive turns by speaker, each with
 a colour and the timestamp it started at.
 
-![A note's summary: title, speakers, and the summary as headings and bullets](docs/note.png?v=2)
+![A note's summary: title, speakers, and the summary as headings and bullets](docs/note.png)
 
-![The same note's transcript, grouped by speaker with timestamps](docs/note-transcript.png?v=2)
+![The same note's transcript, grouped by speaker with timestamps](docs/note-transcript.png)
 
 **Insights** — words per minute, dictations and total words, where you dictate,
 and the streak heatmap, read from your own history.
 
-![The Insights page](docs/insights.png?v=2)
+![The Insights page](docs/insights.png)
 
 **The Flow Bar** — the pill the daemon draws over the desktop with GTK4
 layer-shell: a quiet line at rest, a live meter while you speak, a spinner while
 it transcribes, then the result.
 
-![The Flow Bar in four states: resting, recording, transcribing, inserted](docs/flow-bar.png?v=2)
+![The Flow Bar in four states: resting, recording, transcribing, inserted](docs/flow-bar.png)
 
 ```
  hold Right Ctrl ──▶ mic (PipeWire) ──▶ api.wisprflow.ai /llm/dictation ──▶ paste into any window
