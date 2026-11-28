@@ -1986,10 +1986,12 @@ class MainWindow(Adw.ApplicationWindow):
 
         columns = _box(Gtk.Orientation.HORIZONTAL, 30)
         columns.set_vexpand(True)
+        self.home_columns = columns
 
         left = _box(Gtk.Orientation.VERTICAL, 0)
         left.set_hexpand(True)
         left.set_vexpand(True)
+        self.home_left = left
         self.history_box = _box(Gtk.Orientation.VERTICAL, 0, "panel")
         self.history_box.set_vexpand(True)
         left.append(self.history_box)
@@ -2077,10 +2079,49 @@ class MainWindow(Adw.ApplicationWindow):
         notetaker.connect("clicked", lambda *_: self._go("notetaker"))
         right.append(notetaker)
 
+        self.home_right = right
         columns.append(right)
         wrap.append(columns)
         scroller.set_child(wrap)
+        self.home_scroll = scroller
         return scroller
+
+    HOME_COLUMNS_MIN = 720
+
+    def _fit_home_columns(self) -> None:
+        """Stack the insights rail under the transcript list when it won't fit.
+
+        Side by side the two columns need roughly 620px; a tiled or narrow
+        window has less, and GTK then allocates past the window edge and clips
+        the rail instead of reflowing it. The window's width is not a property,
+        so there is no resize signal to hook: this rides on the poll tick.
+        """
+        scroller = getattr(self, "home_scroll", None)
+        columns = getattr(self, "home_columns", None)
+        if scroller is None or columns is None:
+            return
+        width = scroller.get_width()
+        if width <= 0:
+            return
+        stacked = width < self.HOME_COLUMNS_MIN
+        if stacked == (columns.get_orientation() == Gtk.Orientation.VERTICAL):
+            return
+        if stacked:
+            columns.set_spacing(22)
+            columns.set_orientation(Gtk.Orientation.VERTICAL)
+            columns.set_vexpand(False)
+            self.home_left.set_vexpand(False)
+            self.history_box.set_vexpand(False)
+            self.home_right.set_size_request(-1, -1)
+            self.home_right.set_valign(Gtk.Align.START)
+        else:
+            columns.set_spacing(30)
+            columns.set_orientation(Gtk.Orientation.HORIZONTAL)
+            columns.set_vexpand(True)
+            self.home_left.set_vexpand(True)
+            self.history_box.set_vexpand(True)
+            self.home_right.set_size_request(280, -1)
+            self.home_right.set_valign(Gtk.Align.FILL)
 
     def _stat_line(self, value: str, unit: str) -> Gtk.Box:
         row = _box(Gtk.Orientation.HORIZONTAL, 7)
@@ -4517,6 +4558,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _poll(self) -> bool:
         self._adapt_chrome()
+        self._fit_home_columns()
         try:
             status = ipc.request({"cmd": "status"}, timeout=2.0)
         except Exception:
