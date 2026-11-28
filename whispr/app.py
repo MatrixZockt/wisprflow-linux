@@ -656,8 +656,13 @@ window.dark .nav-item.active { background-color: #2E2E2A; }
 window.dark .plan-pill { background-color: #3A2C4A; color: #F1EFEA; }
 window.dark .promo { background-color: #26212E; border-color: #382C46; }
 window.dark .promo-link { color: #C9BFD6; }
+/* The two big cards of the Home screen. Their backgrounds were never flipped,
+   so dark mode drew white panels and then painted light text on them. */
 window.dark .panel,
-window.dark .tile,
+window.dark .tile {
+    background-color: #232321;
+    border-color: rgba(255, 255, 255, 0.09);
+}
 window.dark .option:hover { border-color: rgba(255, 255, 255, 0.20); }
 window.dark .option:active { border-color: rgba(255, 255, 255, 0.34); }
 window.dark .option,
@@ -702,6 +707,8 @@ window.dark dropdown popover > contents { background-color: #232321; }
 window.dark dropdown popover row { color: #F1EFEA; }
 window.dark scrollbar slider { background-color: rgba(255, 255, 255, 0.18); }
 /* The level colours are more specific than the base cell, so they win here. */
+window.dark progressbar > trough { background-color: #2E2E2A; }
+window.dark levelbar > trough { background-color: #2E2E2A; }
 window.dark .cell { background-color: #2A2A27; }
 window.dark .cell.l1 { background-color: #1E3B39; }
 window.dark .cell.l2 { background-color: #2F6462; }
