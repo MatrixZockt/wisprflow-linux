@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import json
 import mimetypes
+import re
 import os
 import subprocess
 import time
@@ -710,30 +711,135 @@ def refined_lines(raw: Any) -> list[dict[str, Any]]:
     return out
 
 
-def transcript_text(status: dict[str, Any]) -> str:
-    """Render the refined transcript the way Notetaker shows it."""
+# The mention grammar the desktop renderer uses, read out of their bundle:
+# <@speaker:2> marks a refined speaker, <@person3:...> a contact, and
+# <@U1234> / <@W1234|legal name> a Slack user. Anything else is literal text.
+# The summary and transcript bodies both carry these tokens, which is why a
+# note that is not run through this shows "<@speaker:2>" to the reader.
+MENTION_RE = re.compile(r"<@(person3:[^<>\s]+|speaker:\d+|[UW][A-Z0-9]{1,31}(?:\|[^<>]*)?)>")
+
+
+def speaker_names(status: dict[str, Any]) -> dict[str, str]:
+    """Refined speaker id -> the name the account has for that person.
+
+    ``speaker_map`` has two shapes in the bundles: a flat ``{id: name}`` map,
+    and the current one, ``{assignments: {id: {dom, mic, llm, consensus}},
+    people: {key: {name, origin, contactId}}}`` where each speaker points at a
+    person in one of several recognition slots. Both are read here, and a
+    speaker with no name is simply left out so the caller can fall back to an
+    ordinal label -- exactly what their own label resolver does.
+    """
+    names: dict[str, str] = {}
+    raw = status.get("speaker_map")
+    if not isinstance(raw, dict):
+        raw = {}
+    people = raw.get("people")
+    if not isinstance(people, dict):
+        people = {}
+
+    for key, value in raw.items():
+        if key in ("assignments", "people"):
+            continue
+        if isinstance(value, str) and value.strip():
+            names[str(key)] = value.strip()
+
+    assignments = raw.get("assignments")
+    if isinstance(assignments, dict):
+        for speaker_id, ref in assignments.items():
+            if not isinstance(ref, dict):
+                continue
+            for slot in ("consensus", "llm", "dom", "mic"):
+                person = people.get(str(ref.get(slot) or ""))
+                name = str(person.get("name") or "").strip() if isinstance(person, dict) else ""
+                if name:
+                    names[str(speaker_id)] = name
+                    break
+
+    for item in refined_lines(status.get("refined_transcript")):
+        speaker = item.get("speaker")
+        if not isinstance(speaker, dict):
+            continue
+        speaker_id = speaker.get("id")
+        name = str(speaker.get("name") or "").strip()
+        if speaker_id is not None and name:
+            names.setdefault(str(speaker_id), name)
+    return names
+
+
+def format_mentions(text: str, names: dict[str, str] | None = None) -> str:
+    """Resolve their mention tokens into words a reader can read.
+
+    A speaker nobody has named yet becomes "Speaker 2" -- their ordinal, not a
+    made-up identity -- and an unnamed contact becomes "Someone", which is the
+    same fallback their renderer uses.
+    """
+    if not text:
+        return ""
+    labels = names or {}
+
+    def replace(match: re.Match[str]) -> str:
+        token = match.group(1)
+        if token.startswith("speaker:"):
+            speaker_id = token.split(":", 1)[1]
+            return labels.get(speaker_id) or f"Speaker {speaker_id}"
+        if token.startswith("person3:"):
+            contact = token.split(":", 1)[1]
+            return labels.get(contact) or "Someone"
+        base, _, alternate = token.partition("|")
+        return labels.get(base.upper()) or alternate.strip() or base
+
+    return MENTION_RE.sub(replace, text)
+
+
+def parsed_turns(status: dict[str, Any]) -> list[dict[str, str]]:
+    """The refined transcript as turns: who spoke, when, and what they said.
+
+    A turn carries a stable ``key`` (their refined speaker id), the ``name``
+    their account has for that voice, the ``stamp`` from the payload and the
+    spoken ``text``. An unnamed voice keeps an ordinal label, so the meeting
+    view can group consecutive turns by speaker without inventing an identity.
+    """
     lines = refined_lines(status.get("refined_transcript"))
-    speakers = status.get("speaker_map") if isinstance(status.get("speaker_map"), dict) else {}
-    out: list[str] = []
+    names = speaker_names(status)
+    ordinals: dict[str, int] = {}
+    turns: list[dict[str, str]] = []
+
     for item in lines:
-        text = str(item.get("text") or "").strip()
+        text = format_mentions(str(item.get("text") or "").strip(), names)
         if not text:
             continue
-        speaker = item.get("speaker") or {}
-        name = ""
-        if isinstance(speaker, dict):
-            name = str(speaker.get("name") or "")
-            key = str(speaker.get("id") or "")
-            if not name and key:
-                name = str(speakers.get(key) or "")
-        label = name or "Speaker"
-        stamp = str(item.get("timestamp") or "").strip()
-        prefix = f"{label} {stamp}".strip() if stamp else label
-        out.append(f"[{prefix}] {text}" if prefix else text)
-    if not out and isinstance(status.get("refined_transcript"), str):
-        plain = str(status["refined_transcript"]).strip()
-        if plain:
-            out.append(plain)
+        speaker = item.get("speaker") if isinstance(item.get("speaker"), dict) else {}
+        key = str(speaker.get("id") or "")
+        if key and key not in ordinals:
+            ordinals[key] = len(ordinals) + 1
+        # A named speaker shows the name; everyone else keeps a stable ordinal
+        # so two unheard-of voices never collapse into one "Speaker".
+        label = names.get(key) or (f"Speaker {ordinals[key]}" if key else "Speaker")
+        turns.append(
+            {
+                "key": key,
+                "name": label,
+                "stamp": str(item.get("timestamp") or "").strip(),
+                "text": text,
+            }
+        )
+    return turns
+
+
+def transcript_text(status: dict[str, Any]) -> str:
+    """Render the refined transcript as the plain text that gets stored."""
+    turns = parsed_turns(status)
+    if not turns:
+        if isinstance(status.get("refined_transcript"), str):
+            plain = format_mentions(
+                str(status["refined_transcript"]).strip(), speaker_names(status)
+            )
+            return plain.strip()
+        return ""
+    out: list[str] = []
+    for turn in turns:
+        prefix = f"{turn['name']} {turn['stamp']}".strip()
+        out.append(f"[{prefix}] {turn['text']}" if prefix else turn["text"])
     return "\n".join(out).strip()
 
 

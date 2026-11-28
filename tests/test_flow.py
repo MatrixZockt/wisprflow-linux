@@ -104,8 +104,74 @@ def test_refined_transcript_lines_become_readable_text():
         ]
     )
     text = flow.transcript_text({"refined_transcript": raw})
-    assert "[Speaker 00:00] And so, my fellow Americans." in text
+    # An unnamed voice keeps a stable ordinal, so two strangers never collapse
+    # into one "Speaker" line.
+    assert "[Speaker 1 00:00] And so, my fellow Americans." in text
     assert "[Ada 00:12] Ask what you can do for your country." in text
+
+
+def test_turns_keep_the_speaker_the_time_and_the_words():
+    raw = "\n".join(
+        [
+            json.dumps(
+                {
+                    "timestamp": "00:00",
+                    "text": "Hi Alex, can you look at the shop page?",
+                    "speaker": {"id": 2, "name": None},
+                }
+            ),
+            json.dumps(
+                {
+                    "timestamp": "00:06",
+                    "text": "Sure, send me the link.",
+                    "speaker": {"id": 1, "name": "Alex"},
+                }
+            ),
+        ]
+    )
+    turns = flow.parsed_turns(
+        {"refined_transcript": raw, "speaker_map": {"2": "Hailey"}}
+    )
+    assert [turn["name"] for turn in turns] == ["Hailey", "Alex"]
+    assert [turn["stamp"] for turn in turns] == ["00:00", "00:06"]
+    assert turns[0]["text"] == "Hi Alex, can you look at the shop page?"
+    # The key is what the meeting view groups consecutive turns by; two named
+    # voices must never share one.
+    assert turns[0]["key"] != turns[1]["key"]
+
+
+def test_speaker_tokens_resolve_to_the_names_on_the_account():
+    """Their summary carries <@speaker:N>; the account's speaker_map names it.
+
+    The map ships in two shapes -- a flat {id: name} and the current
+    {assignments, people} form -- and both have to resolve, or the reader is
+    shown "<@speaker:2>" instead of a person.
+    """
+    flat = flow.speaker_names({"speaker_map": {"1": "Ada", "2": "Grace"}})
+    assert flat == {"1": "Ada", "2": "Grace"}
+    assert flow.format_mentions("<@speaker:2> agreed", flat) == "Grace agreed"
+
+    current = flow.speaker_names(
+        {
+            "speaker_map": {
+                "assignments": {"1": {"consensus": "self"}, "2": {"llm": "c-9"}},
+                "people": {
+                    "self": {"name": "Alex", "origin": "self"},
+                    "c-9": {"name": "Hailey", "origin": "contact"},
+                },
+            }
+        }
+    )
+    assert current == {"1": "Alex", "2": "Hailey"}
+    assert flow.format_mentions("<@speaker:1> and <@speaker:2>", current) == "Alex and Hailey"
+
+
+def test_unnamed_mentions_fall_back_instead_of_leaking_tokens():
+    assert flow.format_mentions("<@speaker:3> spoke", {}) == "Speaker 3 spoke"
+    assert flow.format_mentions("<@person3:abc> spoke", {}) == "Someone spoke"
+    assert flow.format_mentions("<@U123|ada> spoke", {}) == "ada spoke"
+    # No token, no change -- and a plain "a < b" is left alone.
+    assert flow.format_mentions("a < b and c > d", {}) == "a < b and c > d"
 
 
 def test_meeting_status_never_sends_an_invalid_client_status(monkeypatch):

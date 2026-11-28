@@ -161,6 +161,7 @@ class Overlay:
         self._win_size = (0, 0)
 
         self.win = Gtk.Window()
+        self.win.set_title("Wispr Flow")
         self.win.set_decorated(False)
         self.win.set_resizable(False)
         self.win.set_can_focus(False)
@@ -473,6 +474,15 @@ def main() -> int:
     if not HAVE_LAYER_SHELL:
         sys.stderr.write("gtk4-layer-shell unavailable\n")
         return 3
+    # Identity. This process is `python3 whispr/overlay.py`, and a bare
+    # Gtk.Window has neither a title nor a program name, so anything that asks
+    # the client what it is -- a panel matching a surface, a GLib log line --
+    # gets the interpreter's name back, which is how the pill could read
+    # "Python 3". It is part of Wispr Flow, so it says so. It cannot take the
+    # real application id: a second GApplication with that id would activate
+    # the running window instead of drawing the pill.
+    GLib.set_prgname("wispr-flow")
+    GLib.set_application_name("Wispr Flow")
     overlay = Overlay()
     try:
         overlay.loop.run()

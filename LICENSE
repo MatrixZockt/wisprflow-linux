@@ -1,21 +1,143 @@
-MIT License
+WHISPR — PERSONAL-USE LICENCE 1.0
+
+An unofficial, independently written Linux client for the Wispr Flow service.
+Source-available. Not an OSI-approved open-source licence.
 
 Copyright (c) 2026 Whispr contributors
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+--------------------------------------------------------------------------
+ABOUT THIS PROJECT
+--------------------------------------------------------------------------
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+This is a fan-made, unofficial client. It has no connection to Wispr AI, Inc.
+It is not affiliated with, endorsed by, sponsored by, supported by, or approved
+by them. "Wispr" and "Wispr Flow" are their trademarks, used here only to
+describe what this software interoperates with.
+
+It exists so that people who already pay for a Wispr Flow account can dictate
+on Linux with their own account. It is a small, temporary wrapper around that
+account, written in good faith and offered to the community free of charge.
+
+This licence is one document together with NOTICE.md (third-party components,
+trademarks this licence does not grant) and DISCLAIMER.md (reverse-engineering
+statement, takedown policy, limitation of liability). If you received this
+software without those files, you did not receive it under this licence.
+
+--------------------------------------------------------------------------
+1. WHAT YOU MAY DO
+--------------------------------------------------------------------------
+
+Free of charge, you may:
+
+  a) run this software for your own personal, non-commercial use, on any
+     number of devices you own or control;
+
+  b) read, copy and modify the source code for that same personal use;
+
+  c) share an unmodified copy of this project in source form, at no charge,
+     provided this licence, NOTICE.md and DISCLAIMER.md are included unchanged
+     and it is clear that the copy is unofficial.
+
+--------------------------------------------------------------------------
+2. WHAT YOU MAY NOT DO
+--------------------------------------------------------------------------
+
+  a) No commercial use. You may not sell, resell, rent, lease, sublicense or
+     otherwise charge for this software, for a modified version of it, for
+     access to it, or for a service built on it. You may not bundle it into a
+     paid product, a paid app-store listing, a paid support plan, or a hosted
+     or managed offering, and you may not market it as a product you distribute
+     for money. This applies whether the charge is for the software itself or
+     for something the software is part of.
+
+  b) No public distribution of modified builds without permission. You may
+     modify this software for your own use and share your changes as source
+     code with the project or privately, but publishing a modified version,
+     fork, package or binary to others requires the copyright holder's prior
+     written permission.
+
+  c) No brand rights. No right or licence is granted to any trademark, trade
+     name, logo, icon, product name or other brand asset of Wispr AI, Inc.
+     Brand assets that ship with this project are theirs; if you redistribute
+     anything based on this project, replace them with your own artwork and do
+     not use their name or marks to promote, name or advertise your copy.
+
+  d) No implied endorsement. You may not state or imply that this project, your
+     copy of it, or your changes are affiliated with, approved by, or supported
+     by Wispr AI, Inc., or by the authors of this project.
+
+  e) No rights in the service. This licence grants nothing in the Wispr Flow
+     service, its API, its accounts, its data, or any of their software. It is
+     a licence to this source code only.
+
+--------------------------------------------------------------------------
+3. YOUR ACCOUNT, THEIR TERMS
+--------------------------------------------------------------------------
+
+Using this software requires your own Wispr Flow account, and it talks to that
+service on your behalf. Your use of the service is governed by your agreement
+with Wispr AI, Inc., not by this licence. That agreement may prohibit
+third-party clients or automated access, and they may change their API,
+restrict access, or suspend an account at any time. You accept that risk when
+you use this software, and you agree to use only an account you are entitled to
+use.
+
+--------------------------------------------------------------------------
+4. NO WARRANTY
+--------------------------------------------------------------------------
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. THE AUTHORS DO
+NOT WARRANT THAT IT WILL WORK, KEEP WORKING, BE FREE OF DEFECTS, OR BE FIT FOR
+ANY PARTICULAR PURPOSE. NO SUPPORT, MAINTENANCE, UPDATE OR SERVICE LEVEL IS
+PROMISED. YOU USE IT AT YOUR OWN RISK.
+
+--------------------------------------------------------------------------
+5. LIMITATION OF LIABILITY
+--------------------------------------------------------------------------
+
+TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE AUTHORS AND COPYRIGHT HOLDERS ARE
+NOT LIABLE FOR ANY CLAIM, DAMAGE, LOSS OR OTHER LIABILITY — WHETHER IN
+CONTRACT, TORT OR OTHERWISE — ARISING FROM, OUT OF OR IN CONNECTION WITH THIS
+SOFTWARE OR ITS USE, INCLUDING LOST DATA, LOST PROFITS, LOST ACCOUNT ACCESS,
+SUSPENDED ACCOUNTS, OR ANY ACTION TAKEN BY A THIRD PARTY. THIS INCLUDES
+INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL AND PUNITIVE DAMAGES. WHERE
+LIABILITY CANNOT BE EXCLUDED, IT IS LIMITED TO THE AMOUNT YOU PAID FOR THIS
+SOFTWARE, WHICH IS ZERO.
+
+--------------------------------------------------------------------------
+6. TAKEDOWN AND WITHDRAWAL
+--------------------------------------------------------------------------
+
+  a) The authors may stop distributing this project, and withdraw any copy of
+     it, at any time and for any reason — including a request from Wispr AI,
+     Inc. or any other rights holder.
+
+  b) If such a request is made, distribution stops immediately. This licence
+     then terminates for every copy distributed after that point, and no new
+     copy may be distributed under it.
+
+  c) Nothing in this section obliges anyone to keep publishing, hosting or
+     supporting this project, and no refund, remedy or continued availability
+     is promised. Copies already installed keep running at your own risk and
+     under your own responsibility.
+
+--------------------------------------------------------------------------
+7. TERMINATION
+--------------------------------------------------------------------------
+
+This licence, and every permission it grants, terminates automatically if you
+breach any of its terms. On termination you must stop distributing the
+software. Sections 2, 4, 5, 6 and 8 survive termination.
+
+--------------------------------------------------------------------------
+8. GENERAL
+--------------------------------------------------------------------------
+
+This document is a licence, not legal advice. If any provision is found
+unenforceable, the remaining provisions stay in force. This licence is the
+entire agreement about use of this software; it does not modify, extend or
+replace any agreement you have with Wispr AI, Inc.
+
+If you do not accept these terms, do not use, copy or distribute this software.

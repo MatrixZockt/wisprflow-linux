@@ -278,9 +278,9 @@ def _launcher_wrapper(exe: Path) -> Path:
     App launchers probe a desktop entry by taking the first
     whitespace-separated token of its Exec line (Quickshell's SUPER menu does
     exactly that) and hide the entry when that token is not an executable.
-    This project lives under ".../My Projects/...", so an Exec line pointing
-    straight at the venv console script probes as `/home/matrix/My`, looks
-    missing, and the app never appears in the menu. A wrapper on PATH has no
+    A checkout can easily sit under a path with a space in it, so an Exec line
+    pointing straight at the venv console script can probe as a truncated first
+    token, look missing, and never appear in the menu. A wrapper on PATH has no
     spaces and resolves everywhere.
     """
     bin_dir = Path.home() / ".local" / "bin"
@@ -351,6 +351,9 @@ def _write_desktop_entries(remove: bool, autostart: bool) -> int:
     entry = apps_dir / f"{_desktop_wm_class()}.desktop"
     icon = icons_root / "256x256" / "apps" / "wisprflow.png"
     pixmap_icon = data_home / "pixmaps" / "wisprflow.png"
+    # The raster icon covers the common 256 px slot; the scalable one is what
+    # docks scale up for HiDPI and hover previews without going soft.
+    scalable_icon = icons_root / "scalable" / "apps" / "wisprflow.svg"
     # Anything an older install left behind, including the interim "Whispr"
     # identity this project shipped for a while.
     legacy = [
@@ -365,7 +368,7 @@ def _write_desktop_entries(remove: bool, autostart: bool) -> int:
 
     if remove:
         set_autostart(False)
-        for path in (entry, icon, pixmap_icon, wrapper, *legacy):
+        for path in (entry, icon, pixmap_icon, scalable_icon, wrapper, *legacy):
             try:
                 path.unlink()
             except FileNotFoundError:
@@ -386,6 +389,10 @@ def _write_desktop_entries(remove: bool, autostart: bool) -> int:
         icon.write_bytes(source_icon.read_bytes())
         pixmap_icon.parent.mkdir(parents=True, exist_ok=True)
         pixmap_icon.write_bytes(source_icon.read_bytes())
+    source_svg = ROOT / "assets" / "wisprflow.svg"
+    if source_svg.exists():
+        scalable_icon.parent.mkdir(parents=True, exist_ok=True)
+        scalable_icon.write_bytes(source_svg.read_bytes())
     for stale in legacy:
         try:
             stale.unlink()
@@ -441,6 +448,8 @@ def _write_desktop_entries(remove: bool, autostart: bool) -> int:
     print(f"launcher: {entry}")
     print(f"command:  {wrapper}")
     print(f"icon:     {icon}")
+    if scalable_icon.exists():
+        print(f"icon:     {scalable_icon}")
     if autostart:
         print(f"autostart:{auto}")
     print("Open it from your app launcher, or run: wispr-flow")

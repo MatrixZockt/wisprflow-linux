@@ -44,6 +44,12 @@ MIGRATIONS = {
         "meeting_id": "TEXT NOT NULL DEFAULT ''",
         "summary": "TEXT NOT NULL DEFAULT ''",
         "status": "TEXT NOT NULL DEFAULT ''",
+        # JSON of refined-speaker id -> name, so a note keeps the names the
+        # account had when it was transcribed and can be re-rendered later.
+        "speaker_map": "TEXT NOT NULL DEFAULT '{}'",
+        # JSON list of turns ({key, name, stamp, text}) behind the transcript,
+        # so the meeting view can group by speaker instead of re-parsing text.
+        "turns": "TEXT NOT NULL DEFAULT '[]'",
     },
 }
 
@@ -83,6 +89,8 @@ class Note:
     meeting_id: str = ""
     summary: str = ""
     status: str = ""
+    speaker_map: str = "{}"
+    turns: str = "[]"
 
     @property
     def when(self) -> str:
@@ -252,11 +260,23 @@ class History:
         meeting_id: str = "",
         summary: str = "",
         status: str = "",
+        speaker_map: str = "{}",
+        turns: str = "[]",
     ) -> int:
         cursor = self._conn.execute(
-            "INSERT INTO notes (created_at, title, text, duration, meeting_id, summary, status)"
-            " VALUES (?,?,?,?,?,?,?)",
-            (time.time(), title, text, float(duration), meeting_id, summary, status),
+            "INSERT INTO notes (created_at, title, text, duration, meeting_id, summary,"
+            " status, speaker_map, turns) VALUES (?,?,?,?,?,?,?,?,?)",
+            (
+                time.time(),
+                title,
+                text,
+                float(duration),
+                meeting_id,
+                summary,
+                status,
+                speaker_map,
+                turns,
+            ),
         )
         self._conn.commit()
         return int(cursor.lastrowid or 0)
@@ -295,6 +315,8 @@ class History:
                 meeting_id=str(row["meeting_id"] or ""),
                 summary=str(row["summary"] or ""),
                 status=str(row["status"] or ""),
+                speaker_map=str(row["speaker_map"] or "{}"),
+                turns=str(row["turns"] or "[]"),
             )
             for row in rows
         ]

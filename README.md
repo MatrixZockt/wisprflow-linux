@@ -17,11 +17,42 @@ what this is. It is a third-party client — not Wispr AI's product.
 | **Uses** | Your own Wispr Flow plan through their `/llm/dictation` endpoint |
 | **Also** | Snippets, a personal dictionary, Notetaker, per-app styles, transforms |
 | **Fully offline mode** | `stt.backend = "whispercpp"` — local Whisper, nothing leaves the machine |
-| **License** | MIT (see [NOTICE.md](NOTICE.md) for trademarks) |
+| **License** | Source-available, personal use only, no resale — see [LICENSE](LICENSE) |
 
-![The Whispr Home window on Linux: dictation history on the left, weekly insights and Notetaker on the right](docs/home.png)
+![The Wispr Flow window on Linux: dictation history on the left, insights and Notetaker on the right](docs/home.png)
 
-![The Notetaker tab: a recorder bar, the next meetings, and your notes](docs/notetaker.png)
+## Screenshots
+
+Everything here is this client running on Linux, rendered from a test profile
+with sample dictations — no mockups, no borrowed Mac screenshots. The window
+above is **Home**: a greeting, history grouped by day in one outlined card, your
+words and dictations on the right, and the Notetaker card.
+
+**Notetaker** — one recorder bar, the next meetings pulled from your calendar,
+and every note whose transcript and summary the account has already written.
+
+![The Notetaker page](docs/notetaker.png)
+
+**A note** — opened full-width the way the hub opens a meeting: the people on
+the call, then **Summary** and **Transcript** as two separate surfaces, so the
+summary never runs into the conversation. The summary keeps its own headings
+and bullets, and the transcript groups consecutive turns by speaker, each with
+a colour and the timestamp it started at.
+
+![A note's summary: title, speakers, and the summary as headings and bullets](docs/note.png)
+
+![The same note's transcript, grouped by speaker with timestamps](docs/note-transcript.png)
+
+**Insights** — words per minute, dictations and total words, where you dictate,
+and the streak heatmap, read from your own history.
+
+![The Insights page](docs/insights.png)
+
+**The Flow Bar** — the pill the daemon draws over the desktop with GTK4
+layer-shell: a quiet line at rest, a live meter while you speak, a spinner while
+it transcribes, then the result.
+
+![The Flow Bar in four states: resting, recording, transcribing, inserted](docs/flow-bar.png)
 
 ```
  hold Right Ctrl ──▶ mic (PipeWire) ──▶ api.wisprflow.ai /llm/dictation ──▶ paste into any window
@@ -159,7 +190,16 @@ dictation daemon at login. The entry is named after the GTK application id
 (`io.github.matrixzockt.Whispr.desktop`) so Wayland panels match the running
 window to it,
 and it launches through `~/.local/bin/wispr-flow` — a path without spaces, which
-is what app menus that probe `Exec` need.
+is what app menus that probe `Exec` need. The icon is installed as both a
+256 px image and a scalable SVG, so docks stay sharp when they scale it up.
+
+The window and the Flow Bar both announce themselves as **Wispr Flow**: the
+window carries the application id above, so panels match it to the launcher
+entry and show the Flow icon and name, and the pill — a separate `python3`
+process drawing a layer surface — sets its program name to `wispr-flow` and its
+title to `Wispr Flow`. A bare `Gtk.Window` reports neither, and a taskbar then
+falls back to the process name, which is how such a window ends up labelled
+**Python 3** instead of the app it belongs to.
 
 That login item is on by default, the way Flow registers a new Windows machine,
 and **Settings → System → Launch app at login** (`ui.launch_at_login`) writes or
@@ -495,8 +535,8 @@ their trademarks, used only to say what this interoperates with.
 - **Their branding, by design.** The window wears Flow's own name, waveform and
   icon because that is the product it signs in to and the screen users recognise.
   The application id (`io.github.matrixzockt.Whispr`) is this project's own, not
-  theirs, and the marks are theirs, not ours — see [NOTICE.md](NOTICE.md) if you
-  redistribute, because they are not covered by the MIT licence. Shipping a client
+  theirs, and the marks are  theirs, not ours — see [NOTICE.md](NOTICE.md) if you
+  redistribute, because the licence grants no trademark rights. Shipping a client
   under another company's name is the single biggest legal exposure here; it is a
   deliberate trade for fidelity, and the one-commit fix is to rename.
 - **Your account, your risk.** The client talks to their private API as their
@@ -507,9 +547,9 @@ else's.
 same way their app sends it, and dictation history is stored in your account when
 sharing is on. Local history is text-only unless you enable `history.keep_audio`.
 Switch to `stt.backend = "whispercpp"` and nothing leaves the machine.
-- **No warranty.** MIT-licensed software provided "as is", with no support,
-SLA or fitness guarantee; you are responsible for how you use it and for
-complying with the law and with any agreement you have with Wispr AI.
+- **No warranty.** Provided "as is" under the personal-use licence, with no
+support, SLA or fitness guarantee; you are responsible for how you use it and
+for complying with the law and with any agreement you have with Wispr AI.
 
 Read [DISCLAIMER.md](DISCLAIMER.md) for the full text, including the
 reverse-engineering statement, takedown policy and limitation of liability, and
@@ -517,7 +557,21 @@ reverse-engineering statement, takedown policy and limitation of liability, and
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Whisper model weights are downloaded from Hugging
-Face under their own licenses; third-party components keep their own, listed in
-[NOTICE.md](NOTICE.md). The disclaimer and notice files are part of the
-distribution: keep them if you fork or redistribute.
+The project is **source-available under the Whispr Personal-Use Licence 1.0** —
+see [LICENSE](LICENSE). In short: use it yourself, free of charge, on your own
+machines; modify it for yourself; share an unmodified copy for free with the
+licence and notices intact. You may **not** sell it, resell it, charge for it,
+host it as a service, publish a modified build, or use Wispr AI's name or marks
+to promote a copy, and you get it with **no warranty**. It is not an
+open-source licence, so it is not intended for distribution packaging.
+
+The authors stop distributing the project on request from Wispr AI or any other
+rights holder — see section 6 of the licence and [DISCLAIMER.md](DISCLAIMER.md).
+
+Whisper model weights are downloaded from Hugging Face under their own licences;
+third-party components keep their own, listed in [NOTICE.md](NOTICE.md). The
+licence, disclaimer and notice files are part of the distribution: keep them if
+you fork or redistribute.
+
+This is a licence, not legal advice, and it cannot grant rights this project
+does not hold.

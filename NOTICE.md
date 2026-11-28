@@ -15,8 +15,8 @@ sponsorship, endorsement or licence is claimed or granted.
 `assets/wisprflow.png` are trademarks or brand assets of Wispr AI. They are
 included for visual identification only: this client exists to sign users in to
 Flow, so it wears the name and mark of the product on its sign-in screen, the
-way any unofficial client does. **They are not covered by this project's MIT
-licence.** If you fork or redistribute this, replace them with your own artwork
+way any unofficial client does. **They are not covered by this project's
+personal-use licence** (which grants no trademark rights at all). If you fork or redistribute this, replace them with your own artwork
 (see "If you fork this" below) — a redistributor who keeps them is the one
 taking the trademark risk, not the original author.
 
@@ -28,6 +28,7 @@ namespace.
 
 | Component | Licence | Used for |
 |---|---|---|
+| [Figtree](https://github.com/erikdkennedy/figtree) | SIL OFL 1.1 | the bundled UI font (`assets/fonts/Figtree-Variable.ttf`); its licence ships alongside it as `assets/fonts/OFL.txt` |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | MIT | optional local speech engine (built from source, not vendored) |
 | [OpenAI Whisper model weights](https://huggingface.co/ggerganov/whisper.cpp) | MIT (weights) | optional local models, downloaded by the installer |
 | [PyGObject](https://pygobject.gnome.org/) | LGPL-2.1-or-later | GTK bindings |
@@ -41,7 +42,7 @@ namespace.
 | `wl-clipboard`, `ydotool`, `wtype`, `xdotool`, `grim`, `tesseract` | GPL-2.0/3.0, MIT, BSD | clipboard, insertion, screen context — invoked as separate programs, not linked |
 
 None of these are modified by this project. Nothing here changes their licences,
-and where a dependency's licence conflicts with MIT (the LGPL components), the
+and where a dependency's licence conflicts with this project's (the LGPL components), the
 LGPL terms govern that component.
 
 ## No Wispr AI material
@@ -67,8 +68,8 @@ swappable:
 - the product name in `whispr/cli.py`'s desktop and autostart entries
   (`Name=Wispr Flow`) and the window title in `whispr/app.py`.
 
-Those are the marks the license above does not cover. Swap them for your own
-artwork and your own name and nothing in this repository is anybody else's brand.
+Those are the marks the licence does not cover. Swap them for your own artwork
+and your own name and nothing in this repository is anybody else's brand.
 Whatever you do: don't advertise a fork as official or endorsed, don't take money
 for it, and stop the moment Wispr AI asks — those three are what keep the worst
 case a takedown instead of a claim.

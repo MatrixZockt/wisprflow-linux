@@ -11,8 +11,11 @@ stdlib-only, so it does not need to be pip-installed into that interpreter.
 
 from __future__ import annotations
 
+import html
+import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -57,6 +60,13 @@ from whispr import (  # noqa: E402
 APP_ID = "io.github.matrixzockt.Whispr"
 
 CSS = """
+/* Figtree is the typeface the real Flow desktop app ships (first family in
+   its CSS stack). GTK has no @font-face, so the bundled variable file is
+   registered with Pango before this stylesheet is installed. */
+window {
+    font-family: "Figtree", -apple-system, "Segoe UI", sans-serif;
+}
+
 /* The desktop's GTK theme may be dark while the window is light: every
    control the toolkit draws itself (dropdowns, window buttons) takes its
    colour from here, so the base colour has to be set explicitly. */
@@ -302,6 +312,55 @@ headerbar .window-btn.window-close:hover image { color: #FFFFFF; }
 .dot.live { background-color: #C0392B; }
 .dot.busy { background-color: #C77C1E; }
 
+/* Locked-Insights card, rebuilt from the Flow bundle's own component and CSS
+   module: 24/24/32 padding, 16px radius, a 40px bordered circle holding a
+   20px chart-column-big glyph, a 16/24 semibold title, a 14/20 muted line,
+   and a blurred three-stat teaser strip clipped by the card. */
+/* Token values are inlined: GTK CSS has no custom properties, and declaring
+   them invalidated the rest of the stylesheet. #fcfcfb / #f5f4f0 / #eeebe3 /
+   #1a1a1a / #71716e are sand-50, sand-500, sand-600, vast-950, vast-600. */
+.insights-card {
+    background-color: #fcfcfb;
+    border: 1px solid #eeebe3;
+    border-radius: 16px;
+    padding: 24px 24px 32px;
+}
+/* 38 + the 1px border is the real card's 40px circle: the bundle sets
+   box-sizing:border-box, so its width already includes the border. */
+.insights-icon {
+    background-color: #f5f4f0;
+    border: 1px solid #eeebe3;
+    border-radius: 999px;
+    min-width: 38px;
+    min-height: 38px;
+}
+.insights-title {
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+    color: #1a1a1a;
+}
+.insights-sub {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 400;
+    color: #71716e;
+}
+/* The real teaser is blurred rather than hidden, so it reads as content the
+   account has not unlocked yet. */
+.insights-stat {
+    filter: blur(3.85px);
+    opacity: 0.9;
+}
+.insights-value,
+.insights-label {
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 600;
+}
+.insights-value { color: #1a1a1a; opacity: 0.5; }
+.insights-label { color: #71716e; }
+
 .tile {
     background-color: #FBFBF9;
     border: 1px solid rgba(26, 26, 26, 0.07);
@@ -497,7 +556,7 @@ switch > slider { background-color: #FFFFFF; border-radius: 999px; }
 .note-back:hover { color: #1A1A1A; }
 .nt-tabs {
     background-color: #EFEDE7;
-    border-radius: 10px;
+    border-radius: 11px;
     padding: 3px;
 }
 .nt-tab {
@@ -505,16 +564,69 @@ switch > slider { background-color: #FFFFFF; border-radius: 999px; }
     background-image: none;
     border: none;
     box-shadow: none;
-    border-radius: 8px;
-    min-height: 26px;
-    padding: 3px 13px;
-    font-size: 13px;
-    font-weight: 500;
-    color: #6A6A69;
+    border-radius: 9px;
+    min-height: 28px;
+    padding: 4px 16px;
+    font-size: 13.5px;
+    font-weight: 550;
+    color: #71716E;
 }
 .nt-tab:hover { color: #1A1A1A; }
 .nt-tab.active { background-color: #FCFCFB; color: #1A1A1A; }
 .nt-pages { margin-top: 2px; }
+
+/* A note, laid out the way the hub opens a meeting: the title, the people on
+   the call, then Summary and Transcript as two separate surfaces -- the
+   summary is never mixed into the conversation. Colours are the bundle's own
+   speaker slots (glow-300, flare-400, pulse-700, chord-500, fathom-500,
+   signal-700). */
+.note-title {
+    font-size: 27px;
+    font-weight: 600;
+    letter-spacing: -0.6px;
+    color: #1A1A1A;
+}
+.note-meta { font-size: 13px; color: #71716E; }
+.nt-person {
+    background-color: #FCFCFB;
+    border: 1px solid #EEEEE7;
+    border-radius: 999px;
+    padding: 3px 12px 3px 4px;
+}
+.nt-avatar {
+    border-radius: 999px;
+    min-width: 24px;
+    min-height: 24px;
+}
+.nt-avatar label {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #FFFFFF;
+}
+.spk-1 { background-color: #FFA946; }
+.spk-2 { background-color: #FF6C4C; }
+.spk-3 { background-color: #7F1C34; }
+.spk-4 { background-color: #965ACE; }
+.spk-5 { background-color: #68BDB0; }
+.spk-6 { background-color: #C56CB4; }
+.nt-person-name { font-size: 13px; font-weight: 550; color: #1A1A1A; }
+.nt-surface {
+    background-color: #FCFCFB;
+    border: 1px solid #EEEEE7;
+    border-radius: 16px;
+    padding: 22px 26px 26px;
+}
+.nt-h {
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.1px;
+    color: #1A1A1A;
+}
+.nt-p { font-size: 14px; color: #262624; }
+.nt-bullet { font-size: 14px; color: #9D9C98; }
+.nt-speaker { font-size: 13px; font-weight: 650; color: #1A1A1A; }
+.nt-stamp { font-size: 12px; color: #9D9C98; }
+.nt-tab-body { padding: 2px 0 0; }
 .hist-meta { font-size: 12px; color: #8C8B86; }
 .hist-time { font-size: 13px; color: #6A6A69; }
 
@@ -674,6 +786,14 @@ dropdown popover row:active { background-color: #E9E6DE; }
 # window stays a single coherent theme instead of a light app with dark cards.
 DARK_CSS = """
 window.dark { background-color: #171715; color: #F1EFEA; }
+/* The bundle's [data-theme=dark] values: vast-950 background, vast-925 icon
+   tile, vast-900 border, vast-50 foreground, vast-400 muted. */
+window.dark .insights-card { background-color: #1a1a1a; border-color: #30302f; }
+window.dark .insights-icon { background-color: #202020; border-color: #30302f; }
+window.dark .insights-title,
+window.dark .insights-value { color: #e9e8e1; }
+window.dark .insights-sub,
+window.dark .insights-label { color: #9d9c98; }
 window.dark headerbar { background-color: #171715; }
 window.dark headerbar button { color: #F0EEEA; }
 window.dark headerbar button:hover { background-color: rgba(255, 255, 255, 0.08); }
@@ -806,6 +926,22 @@ window.dark .nt-tabs { background-color: #2A2A27; }
 window.dark .nt-tab { color: #A5A39C; }
 window.dark .nt-tab:hover { color: #F1EFEA; }
 window.dark .nt-tab.active { background-color: #3A3A36; color: #F1EFEA; }
+window.dark .note-title { color: #F1EFEA; }
+window.dark .note-meta { color: #A5A39C; }
+window.dark .nt-person { background-color: #262624; border-color: rgba(255, 255, 255, 0.10); }
+window.dark .nt-person-name { color: #F1EFEA; }
+window.dark .nt-surface { background-color: #232321; border-color: rgba(255, 255, 255, 0.08); }
+window.dark .nt-h,
+window.dark .nt-speaker { color: #F1EFEA; }
+window.dark .nt-p { color: #D8D6D0; }
+window.dark .nt-bullet,
+window.dark .nt-stamp { color: #8E8C85; }
+window.dark .spk-1 { background-color: #FFC172; }
+window.dark .spk-2 { background-color: #FF9380; }
+window.dark .spk-3 { background-color: #C4687F; }
+window.dark .spk-4 { background-color: #B79AE6; }
+window.dark .spk-5 { background-color: #8FD6CA; }
+window.dark .spk-6 { background-color: #E093CB; }
 window.dark .scratchpad text { color: #EDEBE6; }
 window.dark .mini-avatar { background-color: #3A3833; border-color: #2A2A27; }
 window.dark .auth-canvas { background-color: #171715; }
@@ -849,6 +985,137 @@ window.dark .auth-link:active { background-color: rgba(255, 255, 255, 0.08); }
 # --------------------------------------------------------------------------- #
 
 
+_MD_HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+_MD_BULLET = re.compile(r"^\s*[-*+]\s+(.*)$")
+_MD_BOLD = re.compile(r"\*\*(.+?)\*\*")
+_MD_ITALIC = re.compile(r"(?<!\*)\*([^*\n]+)\*(?!\*)")
+
+
+def _emphasis(value: str) -> str:
+    """Escape a summary line for Pango and map **bold** / *italic* onto it.
+
+    Flow's summaries are markdown, and arriving as plain text they read as
+    literal hashes and stars. Every line is escaped first, so a stray ``<`` in
+    a transcript can never be read as markup.
+    """
+    escaped = html.escape(value)
+    escaped = _MD_BOLD.sub(r"<b>\1</b>", escaped)
+    return _MD_ITALIC.sub(r"<i>\1</i>", escaped)
+
+
+def _note_speaker_names(note: "history_mod.Note") -> dict[str, str]:
+    """The refined-speaker names stored alongside a note, or an empty map."""
+    try:
+        data = json.loads(note.speaker_map or "{}")
+    except (TypeError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(key): str(value) for key, value in data.items() if isinstance(value, str)}
+
+
+# One stored turn: [Name 00:12] what was said -- the shape older notes kept.
+_NOTE_LINE = re.compile(r"^\[(?P<prefix>[^\]]*)\]\s*(?P<body>.*)$")
+_NOTE_STAMP = re.compile(r"^(?P<name>.*?)(?:\s+(?P<stamp>\d{1,2}:\d{2}(?::\d{2})?))?$")
+
+
+def _note_turns(note: "history_mod.Note") -> list[dict[str, str]]:
+    """A note's transcript as turns, so it can be grouped by speaker.
+
+    New notes store the turns directly. Notes saved before that kept one
+    ``[Name 0:12] text`` line per turn, which is read back here instead of
+    flattening the conversation into unlabelled paragraphs.
+    """
+    try:
+        data = json.loads(getattr(note, "turns", "[]") or "[]")
+    except (TypeError, ValueError):
+        data = []
+    turns: list[dict[str, str]] = []
+    if isinstance(data, list):
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            text = str(item.get("text") or "").strip()
+            if not text:
+                continue
+            turns.append(
+                {
+                    "key": str(item.get("key") or ""),
+                    "name": str(item.get("name") or "").strip(),
+                    "stamp": str(item.get("stamp") or "").strip(),
+                    "text": text,
+                }
+            )
+    if turns:
+        return turns
+
+    for raw in str(note.text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        match = _NOTE_LINE.match(line)
+        if match is None:
+            turns.append({"key": "", "name": "", "stamp": "", "text": line})
+            continue
+        stamp = _NOTE_STAMP.match(match.group("prefix").strip())
+        turns.append(
+            {
+                "key": "",
+                "name": (stamp.group("name") or "").strip() if stamp else "",
+                "stamp": (stamp.group("stamp") or "") if stamp else "",
+                "text": match.group("body").strip(),
+            }
+        )
+    return turns
+
+
+def _note_preview(note: "history_mod.Note") -> str:
+    """The one-line preview a note row shows: no tokens, no markdown marks.
+
+    The summary is markdown with ``###`` headings and speaker tokens in it, so
+    the raw string reads as ``### Test - <@speaker:2> ...`` in the list. This
+    resolves the names and turns the marks into plain words.
+    """
+    raw = (note.summary or note.text).strip()
+    if not raw:
+        return ""
+    text = flow.format_mentions(raw, _note_speaker_names(note))
+    parts: list[str] = []
+    for raw_line in text.replace("\r\n", "\n").splitlines():
+        line = raw_line.strip()
+        heading = _MD_HEADING.match(line)
+        if heading:
+            parts.append(heading.group(2))
+            continue
+        bullet = _MD_BULLET.match(line)
+        if bullet:
+            parts.append("\u2022 " + bullet.group(1))
+            continue
+        if line:
+            parts.append(line)
+    return "  ".join(parts).strip()
+
+
+def _initials(name: str) -> str:
+    """One glyph per speaker: their initial, or a dot for an unnamed voice."""
+    for char in name.strip():
+        if char.isalnum():
+            return char.upper()
+    return "\u2022"
+
+
+def _speaker_avatar(name: str, slot: int) -> Gtk.Widget:
+    circle = _box(Gtk.Orientation.VERTICAL, 0, f"nt-avatar spk-{slot}")
+    circle.set_valign(Gtk.Align.CENTER)
+    circle.set_halign(Gtk.Align.CENTER)
+    label = _label(_initials(name))
+    label.set_xalign(0.5)
+    label.set_halign(Gtk.Align.CENTER)
+    label.set_valign(Gtk.Align.CENTER)
+    circle.append(label)
+    return circle
+
+
 def _label(text: str = "", css: str = "", wrap: bool = False, lines: int = 0) -> Gtk.Label:
     widget = Gtk.Label(label=text)
     widget.set_xalign(0.0)
@@ -867,6 +1134,33 @@ def _label(text: str = "", css: str = "", wrap: bool = False, lines: int = 0) ->
 # File-backed icons cannot follow the CSS colour, so each one has a dark twin
 # (name-dark.svg). The list lets the theme toggle repaint them in place.
 _SVG_ICONS: list[tuple[Gtk.Image, str]] = []
+
+_FONT_REGISTERED = False
+
+
+def _register_bundled_font() -> None:
+    """Register the bundled Figtree with Pango.
+
+    GTK4 CSS has no @font-face, and the user's font directory is not ours to
+    write to, so the variable file the Flow desktop app ships is loaded at
+    runtime instead (PangoFc can read a font file directly). Without it the
+    stylesheet falls back to the system sans, which is what happened before.
+    """
+    global _FONT_REGISTERED
+    if _FONT_REGISTERED:
+        return
+    path = ROOT / "assets" / "fonts" / "Figtree-Variable.ttf"
+    if not path.exists():
+        return
+    try:
+        gi.require_version("PangoCairo", "1.0")
+        from gi.repository import PangoCairo  # noqa: PLC0415  (optional module)
+
+        PangoCairo.FontMap.get_default().add_font_file(str(path))
+        _FONT_REGISTERED = True
+    except Exception:
+        # Pango older than 1.46 cannot load a font file at runtime.
+        pass
 
 
 def _icon(name: str, size: int = 18) -> Gtk.Image:
@@ -899,6 +1193,9 @@ def _icon_slot(name: str, size: int = 19, box: int = 20) -> Gtk.Box:
     slot.set_halign(Gtk.Align.CENTER)
     slot.set_valign(Gtk.Align.CENTER)
     image = _icon(name, size)
+    # Centred by alignment alone. Marking the image as expanding made the slot
+    # claim the leftover width of whatever row held it, which pushed every
+    # sidebar label to the right edge.
     image.set_halign(Gtk.Align.CENTER)
     image.set_valign(Gtk.Align.CENTER)
     slot.append(image)
@@ -1100,6 +1397,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.toasts.set_child(self.root)
         self.set_content(self.toasts)
 
+        _register_bundled_font()
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS.encode())
         display = Gdk.Display.get_default()
@@ -1674,6 +1972,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         self.stack.add_named(self._build_home(), "home")
         self.stack.add_named(self._build_notetaker(), "notetaker")
+        self.stack.add_named(self._build_note_view(), "note")
         self.stack.add_named(self._build_insights(), "insights")
         self.stack.add_named(self._build_dictionary(), "dictionary")
         self.stack.add_named(self._build_snippets(), "snippets")
@@ -1847,7 +2146,7 @@ class MainWindow(Adw.ApplicationWindow):
                     lines=1,
                 )
             )
-            preview = (note.summary or note.text).strip()
+            preview = _note_preview(note)
             if preview:
                 line = _label(preview, "list-sub", wrap=True, lines=2)
                 line.set_max_width_chars(86)
@@ -1862,38 +2161,93 @@ class MainWindow(Adw.ApplicationWindow):
             if index < len(notes) - 1:
                 self.notes_box.append(self._separator())
 
-    def _open_note(self, note: "history_mod.Note") -> None:
-        """One note, with its transcript and summary, the way the app opens a note."""
-        if not hasattr(self, "notes_box"):
-            return
-        while (child := self.notes_box.get_first_child()) is not None:
-            self.notes_box.remove(child)
+    def _build_note_view(self) -> Gtk.Widget:
+        """The page a note opens on: its own surface, not a card in the list."""
+        scroller = Gtk.ScrolledWindow()
+        scroller.add_css_class("page-scroll")
+        scroller.set_vexpand(True)
+        scroller.set_hexpand(True)
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
 
-        head = _box(Gtk.Orientation.VERTICAL, 6, "list-row")
-        top = _box(Gtk.Orientation.HORIZONTAL, 4)
+        wrap = _box(Gtk.Orientation.VERTICAL, 0)
+        wrap.set_margin_top(28)
+        wrap.set_margin_bottom(36)
+        wrap.set_margin_start(40)
+        wrap.set_margin_end(40)
+
+        body = _box(Gtk.Orientation.VERTICAL, 16)
+        body.set_hexpand(True)
+        self.note_view_body = body
+        # A readable measure rather than the full window width: the hub's note
+        # pane is a column, and a 1400px line of 14px text is unreadable. The
+        # clamp also keeps this page's minimum width small, so the sidebar is
+        # never squeezed to make room for it.
+        clamp = Adw.Clamp()
+        clamp.set_maximum_size(880)
+        clamp.set_tightening_threshold(760)
+        clamp.set_hexpand(True)
+        clamp.set_halign(Gtk.Align.FILL)
+        clamp.set_child(body)
+        wrap.append(clamp)
+        scroller.set_child(wrap)
+        return scroller
+
+    def _open_note(self, note: "history_mod.Note") -> None:
+        """A note, laid out the way the hub opens one: title, people, then the
+        summary and the conversation as two separate surfaces."""
+        body = getattr(self, "note_view_body", None)
+        if body is None:
+            return
+        while (child := body.get_first_child()) is not None:
+            body.remove(child)
+
+        # The account's summary carries speaker tokens (<@speaker:2>); resolve
+        # them against the names stored with the note before anything renders.
+        names = _note_speaker_names(note)
+        turns = _note_turns(note)
+        summary = flow.format_mentions(note.summary.strip(), names)
+        transcript = flow.format_mentions(note.text.strip(), names)
+        if not transcript and turns:
+            transcript = "\n".join(turn["text"] for turn in turns)
+        people: list[str] = []
+        for turn in turns:
+            if turn["name"] and turn["name"] not in people:
+                people.append(turn["name"])
+        for value in names.values():
+            if value and value not in people:
+                people.append(value)
+
+        bar = _box(Gtk.Orientation.HORIZONTAL, 2)
         back = Gtk.Button(label="All notes")
         back.add_css_class("note-back")
-        back.set_halign(Gtk.Align.START)
         back.set_valign(Gtk.Align.CENTER)
-        back.connect("clicked", lambda *_: self._refresh_notes())
-        top.append(back)
+        back.connect("clicked", lambda *_: self._go("notetaker"))
+        bar.append(back)
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
-        top.append(spacer)
-        combined = "\n\n".join(
-            part for part in (note.summary.strip(), note.text.strip()) if part
-        )
+        bar.append(spacer)
+        combined = "\n\n".join(part for part in (summary, transcript) if part)
         copy = _icon_button("edit-copy-symbolic", "Copy note")
         copy.connect("clicked", lambda _b, value=combined: self._copy_text(value))
-        top.append(copy)
+        bar.append(copy)
         remove = _icon_button("user-trash-symbolic", "Delete note")
         remove.connect("clicked", lambda _b, value=note.id: self._delete_note(value))
-        top.append(remove)
-        head.append(top)
-        head.append(_label(note.title or "Untitled note", "note-heading"))
-        head.append(_label(f"{note.when} · {note.duration_label}", "hist-meta"))
-        self.notes_box.append(head)
-        self.notes_box.append(self._separator())
+        bar.append(remove)
+        body.append(bar)
+
+        heading = _box(Gtk.Orientation.VERTICAL, 5)
+        heading.append(_label(note.title or "Untitled note", "note-title", wrap=True))
+        meta = [note.when, note.duration_label]
+        if people:
+            meta.append(f"{len(people)} speaker" if len(people) == 1 else f"{len(people)} speakers")
+        heading.append(_label("  ·  ".join(bit for bit in meta if bit), "note-meta"))
+        body.append(heading)
+
+        if people:
+            chips = _box(Gtk.Orientation.HORIZONTAL, 8)
+            for index, name in enumerate(people):
+                chips.append(self._person_chip(name, index % 6 + 1))
+            body.append(chips)
 
         pages = Gtk.Stack()
         pages.add_css_class("nt-pages")
@@ -1902,49 +2256,137 @@ class MainWindow(Adw.ApplicationWindow):
         tabs = _box(Gtk.Orientation.HORIZONTAL, 2, "nt-tabs")
         tabs.set_halign(Gtk.Align.START)
 
+        has_summary = bool(summary.strip())
+        entries = (
+            ("summary", "Summary", self._summary_view(summary)),
+            ("transcript", "Transcript", self._transcript_view(turns, transcript)),
+        )
         buttons: dict[str, Gtk.ToggleButton] = {}
-        entries = [
-            ("summary", "Summary", note.summary.strip()),
-            ("transcript", "Transcript", note.text.strip()),
-        ]
-        has_summary = bool(note.summary.strip())
         for name, label, content in entries:
             button = Gtk.ToggleButton(label=label)
             button.add_css_class("nt-tab")
             button.set_active(False)
-            pages.add_named(self._note_page(content, name), name)
+            pages.add_named(content, name)
             tabs.append(button)
             buttons[name] = button
         for name, button in buttons.items():
             button.connect("toggled", self._note_tab_changed, name, buttons, pages)
-        self.notes_box.append(tabs)
-        pages.set_visible_child_name("summary" if has_summary else "transcript")
-        pages.set_margin_top(4)
-        self.notes_box.append(pages)
         pick = "summary" if has_summary else "transcript"
+        pages.set_visible_child_name(pick)
+        body.append(tabs)
+        body.append(pages)
         buttons[pick].set_active(True)
+        self._go("note")
 
-    def _note_page(self, content: str, name: str) -> Gtk.Widget:
-        if not content:
-            body = _label(
-                "Nothing yet — Flow is still working on this note.",
-                "hist-meta",
-                wrap=True,
-            )
-            body.set_margin_top(12)
-            body.set_margin_bottom(12)
-            body.set_margin_start(12)
-            return body
-        label = _label(content, "hist-text", wrap=True)
-        label.set_margin_top(10)
-        label.set_margin_bottom(14)
-        label.set_margin_start(12)
-        label.set_margin_end(12)
-        label.set_max_width_chars(96)
-        label.set_selectable(True)
-        if name == "transcript":
-            label.set_xalign(0.0)
-        return label
+    def _person_chip(self, name: str, slot: int) -> Gtk.Widget:
+        chip = _box(Gtk.Orientation.HORIZONTAL, 8, "nt-person")
+        chip.set_valign(Gtk.Align.CENTER)
+        chip.append(_speaker_avatar(name, slot))
+        chip.append(_label(name, "nt-person-name"))
+        return chip
+
+    def _summary_view(self, summary: str) -> Gtk.Widget:
+        """The summary on its own card: headings, bullets and paragraphs."""
+        card = _box(Gtk.Orientation.VERTICAL, 0, "nt-surface")
+        card.set_hexpand(True)
+        if not summary.strip():
+            card.append(_label("Flow is still writing the summary.", "hist-meta", wrap=True))
+            return card
+        first = True
+        for raw in summary.replace("\r\n", "\n").splitlines():
+            line = raw.rstrip()
+            if not line.strip():
+                continue
+            heading = _MD_HEADING.match(line)
+            if heading:
+                row = _label("", "nt-h", wrap=True)
+                row.set_markup(_emphasis(heading.group(2)))
+                if not first:
+                    row.set_margin_top(20)
+                card.append(row)
+                first = False
+                continue
+            bullet = _MD_BULLET.match(line)
+            if bullet:
+                card.append(self._bullet(bullet.group(1)))
+                first = False
+                continue
+            para = _label("", "nt-p", wrap=True)
+            para.set_markup(_emphasis(line))
+            para.set_margin_top(0 if first else 9)
+            para.set_halign(Gtk.Align.START)
+            para.set_max_width_chars(96)
+            para.set_selectable(True)
+            card.append(para)
+            first = False
+        return card
+
+    def _bullet(self, text: str) -> Gtk.Widget:
+        row = _box(Gtk.Orientation.HORIZONTAL, 8)
+        row.set_margin_top(6)
+        dot = _label("\u2022", "nt-bullet")
+        dot.set_valign(Gtk.Align.START)
+        row.append(dot)
+        body = _label("", "nt-p", wrap=True)
+        body.set_markup(_emphasis(text))
+        body.set_hexpand(True)
+        body.set_max_width_chars(94)
+        body.set_selectable(True)
+        row.append(body)
+        return row
+
+    def _transcript_view(
+        self, turns: list[dict[str, str]], transcript: str
+    ) -> Gtk.Widget:
+        """The conversation on its own card: a coloured initial, a name, the
+        time, then what was said. Consecutive turns by one voice stay grouped."""
+        card = _box(Gtk.Orientation.VERTICAL, 0, "nt-surface")
+        card.set_hexpand(True)
+        if not turns:
+            if not transcript.strip():
+                card.append(
+                    _label(
+                        "The transcript lands here when the meeting finishes.",
+                        "hist-meta",
+                        wrap=True,
+                    )
+                )
+                return card
+            plain = _label(transcript.strip(), "nt-p", wrap=True)
+            plain.set_selectable(True)
+            card.append(plain)
+            return card
+
+        slots: dict[str, int] = {}
+        last_key = None
+        for index, turn in enumerate(turns):
+            key = turn["key"] or turn["name"] or f"line-{index}"
+            if key not in slots:
+                slots[key] = len(slots) % 6 + 1
+            starts = key != last_key
+            row = _box(Gtk.Orientation.VERTICAL, 3)
+            row.set_margin_top(0 if index == 0 else (16 if starts else 4))
+            if starts:
+                head = _box(Gtk.Orientation.HORIZONTAL, 9)
+                head.append(_speaker_avatar(turn["name"], slots[key]))
+                head.append(_label(turn["name"] or "Speaker", "nt-speaker"))
+                spacer = Gtk.Box()
+                spacer.set_hexpand(True)
+                head.append(spacer)
+                if turn["stamp"]:
+                    stamp = _label(turn["stamp"], "nt-stamp")
+                    stamp.set_valign(Gtk.Align.CENTER)
+                    head.append(stamp)
+                row.append(head)
+            line = _label(turn["text"], "nt-p", wrap=True)
+            line.set_margin_start(33)
+            line.set_halign(Gtk.Align.START)
+            line.set_max_width_chars(92)
+            line.set_selectable(True)
+            row.append(line)
+            card.append(row)
+            last_key = key
+        return card
 
     @staticmethod
     def _note_tab_changed(
@@ -2032,6 +2474,7 @@ class MainWindow(Adw.ApplicationWindow):
                     GLib.idle_add(self._note_stage, label)
 
                 status = flow.wait_for_note(meeting_id, progress=progress)
+                names = flow.speaker_names(status)
                 text = flow.transcript_text(status)
                 summary = str(status.get("summary") or "").strip()
                 if not text and not summary:
@@ -2044,6 +2487,8 @@ class MainWindow(Adw.ApplicationWindow):
                     meeting_id=meeting_id,
                     summary=summary,
                     status="complete",
+                    speaker_map=json.dumps(names),
+                    turns=json.dumps(flow.parsed_turns(status)),
                 )
                 GLib.idle_add(self._note_done, title)
             except Exception as exc:  # noqa: BLE001
@@ -2094,6 +2539,7 @@ class MainWindow(Adw.ApplicationWindow):
         except Exception as exc:  # noqa: BLE001
             self._toast(str(exc))
             return
+        self._go("notetaker")
         self._refresh_notes()
         self._toast("Note deleted")
 
@@ -2206,37 +2652,64 @@ class MainWindow(Adw.ApplicationWindow):
         right.set_hexpand(False)
         right.set_halign(Gtk.Align.FILL)
 
-        insights = _box(Gtk.Orientation.VERTICAL, 0, "tile")
-        circle = _box(Gtk.Orientation.VERTICAL, 0, "icon-circle")
+        # Mirrors the real locked card: 40px bordered circle, centred copy, then
+        # a blurred teaser strip of three stats. The card clips the strip, which
+        # is what makes it read as a preview rather than as real data.
+        insights = _box(Gtk.Orientation.VERTICAL, 16, "insights-card")
+        # Natural height, not the whole column: the real card is content-sized.
+        insights.set_valign(Gtk.Align.START)
+        # The teaser strip is wider than the rail; the real card clips it.
+        insights.set_overflow(Gtk.Overflow.HIDDEN)
+        circle = _box(Gtk.Orientation.VERTICAL, 0, "insights-icon")
         circle.set_halign(Gtk.Align.CENTER)
         circle.set_valign(Gtk.Align.CENTER)
-        circle.append(_icon("icon-insights.svg", 22))
-        circle.set_size_request(52, 52)
+        # The glyph goes in directly rather than through _icon_slot. It has to
+        # expand to claim the tile's spare space: a vertical Gtk.Box packs its
+        # children along the main axis and ignores valign, so without vexpand
+        # the 20px glyph sat flush against the top of the circle.
+        glyph = _icon("icon-insights.svg", 20)
+        glyph.set_hexpand(True)
+        glyph.set_vexpand(True)
+        glyph.set_halign(Gtk.Align.CENTER)
+        glyph.set_valign(Gtk.Align.CENTER)
+        circle.append(glyph)
         insights.append(circle)
-        title = _label("Your insights", "list-title")
+
+        copy = _box(Gtk.Orientation.VERTICAL, 0, "insights-copy")
+        title = _label("Your Insights", "insights-title")
         title.set_halign(Gtk.Align.CENTER)
-        title.set_margin_top(12)
-        insights.append(title)
-        sub = _label("Dictate to unlock them", "list-sub")
+        copy.append(title)
+        sub = _label("Try dictation to unlock", "insights-sub")
         sub.set_halign(Gtk.Align.CENTER)
-        sub.set_margin_top(3)
-        insights.append(sub)
-        rows = _box(Gtk.Orientation.VERTICAL, 14)
-        rows.set_margin_top(22)
-        self.home_words = self._stat_line("0", "total words")
-        self.home_count = self._stat_line("0", "dictations")
-        self.home_pace = self._stat_line("0", "wpm")
-        self.home_streak = self._stat_line("0", "days in a row")
-        for line in (self.home_words, self.home_count, self.home_pace, self.home_streak):
-            rows.append(line)
-        insights.append(rows)
+        copy.append(sub)
+        insights.append(copy)
+
+        # An outer clip sized to the content column, so the wider strip is cut
+        # at the card's padding edge instead of spilling past it.
+        preview_clip = _box(Gtk.Orientation.HORIZONTAL, 0, "insights-preview")
+        preview_clip.set_size_request(-1, 28)
+        preview_clip.set_overflow(Gtk.Overflow.HIDDEN)
+        preview = _box(Gtk.Orientation.HORIZONTAL, 12)
+        preview.set_halign(Gtk.Align.START)
+        preview.set_valign(Gtk.Align.START)
+        self.home_words = self._teaser_stat("134", "total words")
+        self.home_count = self._teaser_stat("234", "wpm")
+        self.home_pace = self._teaser_stat("234", "day streak")
+        self.home_streak = None
+        for line in (self.home_words, self.home_count, self.home_pace):
+            preview.append(line)
+        preview_clip.append(preview)
+        insights.append(preview_clip)
+        right.append(insights)
+
+        # The real locked card stops at the teaser; the signed-in account is
+        # shown by the hub elsewhere, so it sits under the card here.
         account = _box(Gtk.Orientation.VERTICAL, 2)
-        account.set_margin_top(18)
         self.home_account = _label("Wispr Flow", "empty-hint", wrap=True)
         self.home_account.set_max_width_chars(30)
+        self.home_account.set_halign(Gtk.Align.CENTER)
         account.append(self.home_account)
-        insights.append(account)
-        right.append(insights)
+        right.append(account)
 
         notetaker = Gtk.Button()
         notetaker.add_css_class("notetaker-card")
@@ -2335,6 +2808,19 @@ class MainWindow(Adw.ApplicationWindow):
         word.set_valign(Gtk.Align.END)
         word.set_margin_bottom(3)
         row.append(word)
+        return row
+
+    def _teaser_stat(self, value: str, unit: str) -> Gtk.Box:
+        """One blurred stat of the locked-Insights preview strip.
+
+        The first child is the number so the refresh path can update it the
+        same way it updates the readable rows.
+        """
+        row = _box(Gtk.Orientation.HORIZONTAL, 8, "insights-stat")
+        row.append(_label(value, "insights-value"))
+        label = _label(unit, "insights-label")
+        label.set_valign(Gtk.Align.END)
+        row.append(label)
         return row
 
     def _paint_keycaps(self) -> None:
@@ -2486,10 +2972,12 @@ class MainWindow(Adw.ApplicationWindow):
                 streak = history_mod.History().streak()
             except Exception:
                 streak = 0
+        # The teaser strip carries the same three numbers the real card teases:
+        # total words, average wpm and day streak. `count` stays in scope for
+        # the usage panel below.
         self.home_words.get_first_child().set_text(f"{words:,}")
-        self.home_count.get_first_child().set_text(f"{count:,}")
-        self.home_pace.get_first_child().set_text(f"{pace:,}" if pace else "—")
-        self.home_streak.get_first_child().set_text(f"{streak:,}")
+        self.home_count.get_first_child().set_text(f"{pace:,}" if pace else "—")
+        self.home_pace.get_first_child().set_text(f"{streak:,}")
         self._refresh_promo()
         self._paint_keycaps()
         auth = wispr_api.load_auth()
@@ -5029,8 +5517,11 @@ class MainWindow(Adw.ApplicationWindow):
             self.stack.set_visible_child_name("help")
         else:
             self.stack.set_visible_child_name(name)
+        # A note lives under Notetaker, so the nav keeps that item lit while a
+        # note is open instead of clearing the selection.
+        highlight = "notetaker" if name == "note" else name
         for key, button in self._nav_buttons.items():
-            if key == name:
+            if key == highlight:
                 button.add_css_class("active")
             else:
                 button.remove_css_class("active")
@@ -5253,7 +5744,7 @@ def _apply_autostart() -> None:
 def main() -> int:
     config.ensure_dirs()
     _apply_autostart()
-    GLib.set_prgname("whispr")
+    GLib.set_prgname("wispr-flow")
     GLib.set_application_name("Wispr Flow")
     try:
         # The real app is light-only; the window palette is its cream canvas.
