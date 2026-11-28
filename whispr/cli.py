@@ -256,6 +256,21 @@ def cmd_app(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_open(args: argparse.Namespace) -> int:
+    """Entry point for `x-scheme-handler/wispr-flow`, the app's own deep links.
+
+    A link like `wispr-flow://open` means one thing: show the window. The URI
+    must not reach the app's GApplication -- an unhandled argument there is
+    rejected as a file to open ("This application can not open files"), and
+    the app declares no HANDLES_OPEN. So the URL is accepted and dropped, and
+    the normal window launch runs instead. The desktop entry points here
+    (`Exec=wispr-flow open %u`); without that entry no app is registered for
+    the scheme at all, and clicking such a link lands on the desktop's "no
+    apps installed" dialog instead of the app.
+    """
+    return cmd_app(args)
+
+
 def _launcher_wrapper(exe: Path) -> Path:
     """Install a space-free `wispr-flow` command in ~/.local/bin.
 
@@ -384,11 +399,16 @@ def _write_desktop_entries(remove: bool, autostart: bool) -> int:
         "Name=Wispr Flow\n"
         "GenericName=AI voice dictation\n"
         "Comment=Speak naturally and your words appear in any app\n"
-        "Exec=wispr-flow\n"
+        "Exec=wispr-flow open %u\n"
         "TryExec=wispr-flow\n"
         "Icon=wisprflow\n"
         "Terminal=false\n"
         "Categories=Utility;Accessibility;\n"
+        # Claiming the scheme is what makes `wispr-flow://...` links launch
+        # the app. Without this line the entry is advertised as an application
+        # that opens nothing, so the browser/portal treats the link as
+        # unhandled and offers the "find an app in Software" fallback.
+        "MimeType=x-scheme-handler/wispr-flow;\n"
         "Keywords=wispr;flow;ai;dictation;speech;voice;transcription;typing;\n"
         "StartupNotify=true\n"
         f'StartupWMClass={_desktop_wm_class()}\n',
@@ -399,6 +419,17 @@ def _write_desktop_entries(remove: bool, autostart: bool) -> int:
 
     try:
         subprocess.run(["update-desktop-database", str(apps_dir)], capture_output=True, timeout=10)
+    except Exception:
+        pass
+    # Make this entry the default for its scheme, not merely a candidate: a
+    # scheme with no default makes `gio open`/the portal guess, and the guess
+    # ends in the app chooser.
+    try:
+        subprocess.run(
+            ["xdg-mime", "default", entry.name, "x-scheme-handler/wispr-flow"],
+            capture_output=True,
+            timeout=10,
+        )
     except Exception:
         pass
     try:
@@ -881,6 +912,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("app", help="open the desktop app")
     p.set_defaults(func=cmd_app)
+
+    p = sub.add_parser("open", help="show the app (the wispr-flow:// link handler)")
+    p.add_argument("uri", nargs="?", default="", help=argparse.SUPPRESS)
+    p.set_defaults(func=cmd_open)
 
     p = sub.add_parser("desktop", help="install the launcher entry, icon and autostart")
     p.add_argument("--remove", action="store_true", help="remove them again")
