@@ -463,6 +463,18 @@ are unreadable: `sudo usermod -aG input $USER`, then log out.
 `ydotool` chord (`ydotoold` must be running); X11 uses `xdotool`. `wtype` is
 only tried on US-style layouts — elsewhere it types the wrong characters.
 
+**A bare `v` appears instead of the text** — the paste chord lost its modifier,
+so the app received a plain `v` instead of Ctrl+V. The modifier is now held
+for 45 ms before the key, in its own write: a single zero-delay burst is
+applied in one go, and some compositors hand the key to the focused app before
+the modifier is in effect for it. In a terminal the same `v` means something
+else: an unrecognised terminal gets Ctrl+V, a shell reads that as "insert the
+next key literally", and the chord's own `v` is what lands. Terminals are now
+recognised from the compositor, from KDE's `kdotool`, from X11's `WM_CLASS`, and
+otherwise from the accessibility app name. If it still happens, `whispr logs -f`
+names the backend that sent the chord, and `inject.method = "ydotool"` or
+`"xdotool"` pins it to one.
+
 **Nothing recorded** — `whispr devices`, then set `audio.source`.
 
 **"Wispr Flow: not signed in" / HTTP 401** — run `whispr login`. If the token

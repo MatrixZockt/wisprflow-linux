@@ -26,6 +26,20 @@ class InjectError(RuntimeError):
 
 
 TERMINALS = {
+    # Matched against the window class and, for a dotted Wayland app id
+    # ("org.gnome.Ptyxis"), against its last segment too.
+    "terminal",
+    "ptyxis",
+    "org.gnome.ptyxis",
+    "xfce4-terminal",
+    "qterminal",
+    "mate-terminal",
+    "lxterminal",
+    "sakura",
+    "terminology",
+    "warp",
+    "dev.warp.warp",
+    "termius",
     "kitty",
     "alacritty",
     "foot",
@@ -123,13 +137,19 @@ def clipboard_write(text: str) -> bool:
 
 
 def active_window_class() -> str:
+    """The focused window's class/app id, on as many desktops as answer.
+
+    Only Hyprland and sway can be asked directly. X11 has a standard property,
+    KDE can be asked through kdotool, and GNOME has nothing at all -- which is
+    why the caller may fall back to the accessibility app name.
+    """
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl"):
         try:
             result = _run(["hyprctl", "activewindow", "-j"], timeout=2)
             data = json.loads(result.stdout.decode("utf-8", "replace") or "{}")
             return str(data.get("class") or data.get("initialClass") or "")
         except Exception:
-            return ""
+            pass
     for tool, args in (
         ("swaymsg", ["swaymsg", "-t", "get_tree"]),
     ):
@@ -140,7 +160,25 @@ def active_window_class() -> str:
                 if node:
                     return str(node.get("app_id") or node.get("name") or "")
             except Exception:
-                return ""
+                pass
+    # KWin answers through kdotool when it is installed.
+    if shutil.which("kdotool"):
+        try:
+            result = _run(["kdotool", "getactivewindow", "getwindowclassname"], timeout=2)
+            name = result.stdout.decode("utf-8", "replace").strip()
+            if result.returncode == 0 and name:
+                return name
+        except Exception:
+            pass
+    # X11 (and XWayland): WM_CLASS of the active window.
+    if session_kind() == "x11" and shutil.which("xdotool"):
+        try:
+            result = _run(["xdotool", "getactivewindow", "getwindowclassname"], timeout=2)
+            name = result.stdout.decode("utf-8", "replace").strip()
+            if result.returncode == 0 and name:
+                return name
+        except Exception:
+            pass
     return ""
 
 
@@ -155,7 +193,16 @@ def _sway_focused(node: dict) -> dict | None:
 
 
 def is_terminal(window_class: str) -> bool:
-    return window_class.lower() in TERMINALS
+    """True for a terminal, whose paste chord is ctrl+shift+v.
+
+    Ctrl+V is not paste in a terminal: bash's readline reads it as
+    quoted-insert and prints the *next* key literally, so a dictation pasted
+    into an unrecognised terminal leaves a single "v" behind and no words.
+    """
+    name = (window_class or "").strip().lower()
+    if not name:
+        return False
+    return name in TERMINALS or name.rsplit(".", 1)[-1] in TERMINALS
 
 
 # --------------------------------------------------------------------------- #
@@ -198,8 +245,24 @@ def _wtype_is_trustworthy() -> bool:
     return layout.startswith("us") or layout.startswith("gb")
 
 
+# How long a modifier is held before the key of a chord is pressed. One
+# `ydotool key` argument list is written to uinput as a single burst, and a
+# compositor that processes input in batches can hand the key to the focused
+# app before the modifier is in effect for it: the field then gets a bare "v"
+# instead of a paste, and the dictation looks like it was never inserted.
+# Holding the modifier in a separate call removes the race.
+CHORD_HOLD_MS = 45
+
+
 def _ydotool_available() -> bool:
     return shutil.which("ydotool") is not None
+
+
+def _ydotool_keys(*events: str) -> None:
+    """Send key events through uinput. `events` are KEY_* codes:state pairs."""
+    result = _run(["ydotool", "key", *events], timeout=5)
+    if result.returncode != 0:
+        raise InjectError(result.stderr.decode("utf-8", "replace").strip() or "ydotool failed")
 
 
 def _ydotool_key(shortcut: str) -> None:
@@ -213,12 +276,23 @@ def _ydotool_key(shortcut: str) -> None:
         if code is None:
             raise InjectError(f"unsupported key: {part}")
         codes.append(code)
-    sequence = [f"{code}:1" for code in codes[:-1]]
-    sequence += [f"{codes[-1]}:1", f"{codes[-1]}:0"]
-    sequence += [f"{code}:0" for code in reversed(codes[:-1])]
-    result = _run(["ydotool", "key", *sequence], timeout=5)
-    if result.returncode != 0:
-        raise InjectError(result.stderr.decode("utf-8", "replace").strip() or "ydotool failed")
+    held: list[int] = []
+    try:
+        # Modifiers first, each in its own call, so the compositor has already
+        # applied them when the key arrives.
+        for code in codes[:-1]:
+            _ydotool_keys(f"{code}:1")
+            held.append(code)
+            time.sleep(CHORD_HOLD_MS / 1000.0)
+        _ydotool_keys(f"{codes[-1]}:1", f"{codes[-1]}:0")
+    finally:
+        # A modifier left down would latch every later key in the session, so
+        # it is released even when the key press failed.
+        for code in reversed(held):
+            try:
+                _ydotool_keys(f"{code}:0")
+            except InjectError:
+                pass
 
 
 def _wtype_type(text: str) -> None:
@@ -255,7 +329,10 @@ def _wtype_key(shortcut: str) -> None:
         if not mapped:
             raise InjectError(f"unsupported modifier: {mod}")
         cmd += ["-M", mapped]
-    cmd += ["-k", key]
+    # -s sleeps before the following options: same reason as the ydotool hold
+    # above, a modifier that is only pressed in the same instant as the key
+    # does not reach the app.
+    cmd += ["-s", str(CHORD_HOLD_MS), "-k", key, "-s", str(CHORD_HOLD_MS)]
     for mod in reversed(modifiers):
         cmd += ["-m", mod_map[mod]]
     result = _run(cmd, timeout=10)
@@ -265,6 +342,10 @@ def _wtype_key(shortcut: str) -> None:
 
 def _send_shortcut(shortcut: str) -> None:
     """Fire one chord, trying the backends that actually work on this box."""
+    # A shortcut with no modifier is not a chord: sending "v" types a literal
+    # v into the field. Refuse it so the caller pastes some other way instead.
+    if len([part for part in shortcut.split("+") if part.strip()]) < 2:
+        raise InjectError(f"paste shortcut {shortcut!r} needs a modifier")
     errors: list[str] = []
     if _ydotool_available():
         try:
@@ -280,7 +361,12 @@ def _send_shortcut(shortcut: str) -> None:
             errors.append(f"wtype: {exc}")
     if shutil.which("xdotool"):
         try:
-            result = _run(["xdotool", "key", "--clearmodifiers", shortcut], timeout=5)
+            # xdotool's --delay is the gap between the chord's keystrokes; its
+            # 12 ms default is too short for some toolkits to see the modifier.
+            result = _run(
+                ["xdotool", "key", "--clearmodifiers", "--delay", str(CHORD_HOLD_MS), shortcut],
+                timeout=5,
+            )
             if result.returncode != 0:
                 raise InjectError(result.stderr.decode("utf-8", "replace").strip())
             return
@@ -393,16 +479,22 @@ def resolve_method(cfg: config.Config) -> str:
     if shutil.which("ydotool"):
         return "ydotool"
     raise InjectError(
-        "no text injection backend found (install wtype on Wayland or xdotool on X11)"
+        "no text injection backend found (install wtype on wlroots Wayland, "
+        "ydotool on GNOME/KDE Wayland, or xdotool on X11)"
     )
 
 
-def inject(text: str, cfg: config.Config) -> str:
-    """Insert text into the focused app. Returns the method used."""
+def inject(text: str, cfg: config.Config, window_class: str = "") -> str:
+    """Insert text into the focused app. Returns the method used.
+
+    `window_class` lets the caller supply a class it already knows (the
+    accessibility app name, on desktops that cannot be asked for the focused
+    window); otherwise it is read from the compositor here.
+    """
     if not text:
         return "none"
     method = resolve_method(cfg)
-    window_class = active_window_class()
+    window_class = window_class or active_window_class()
     delay = int(cfg.get("inject.type_delay_ms", 2))
     errors: list[str] = []
 

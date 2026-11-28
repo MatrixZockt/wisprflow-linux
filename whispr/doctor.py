@@ -111,7 +111,8 @@ def collect(cfg: config.Config | None = None) -> list[Check]:
         checks.append(Check(OK, "Text insertion", f"method={chosen}", ""))
     except Exception as exc:
         checks.append(Check(FAIL, "Text insertion", str(exc),
-                            "Install wtype (Wayland) or xdotool (X11)."))
+                            "Install wtype (wlroots Wayland), ydotool (GNOME/KDE "
+                            "Wayland) or xdotool (X11)."))
     detail = ", ".join(f"{k}={'yes' if v else 'no'}" for k, v in methods.items())
     checks.append(Check(OK if any(methods.values()) else FAIL, "Inject backends", detail))
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "whispr"
-version = "0.1.0"
+version = "0.1.1"
 description = "A native Linux desktop client for Wispr Flow: hold a key, speak, and your words appear in any app."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -18,7 +18,7 @@ from typing import Any
 
 from . import audio, ax, config, history, inject, ipc, stt, textfmt
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 
 def log(message: str) -> None:
@@ -505,8 +505,11 @@ class Daemon:
         injected_with = ""
         insertion_error = ""
         inject_started = time.monotonic()
+        # On GNOME the compositor cannot name the focused window; AT-SPI can, and
+        # without it a terminal is not recognised as one (see inject.is_terminal).
+        target = app or str((ax_context or {}).get("app") or "")
         try:
-            injected_with = inject.inject(text, self.cfg)
+            injected_with = inject.inject(text, self.cfg, window_class=target)
         except Exception as exc:
             insertion_error = str(exc)
             log(f"injection failed: {exc}")
