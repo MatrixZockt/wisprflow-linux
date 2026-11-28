@@ -458,10 +458,22 @@ What does work natively now:
 **Hotkey does nothing** — `whispr listen` shows press/release edges. If devices
 are unreadable: `sudo usermod -aG input $USER`, then log out.
 
-**Text does not appear** — `whispr doctor` shows the insertion method;
-`echo hello | whispr inject` tests it. Wayland pastes with `wl-copy` plus a
-`ydotool` chord (`ydotoold` must be running); X11 uses `xdotool`. `wtype` is
-only tried on US-style layouts — elsewhere it types the wrong characters.
+**Text does not appear** — `whispr doctor` shows the insertion method and an
+`ydotool daemon` line; `echo hello | whispr inject` tests it. Wayland pastes
+with `wl-copy` plus a `ydotool` chord; X11 uses `xdotool`. `wtype` is only tried
+on US-style layouts — elsewhere it types the wrong characters.
+
+**The chord went through the compositor instead of ydotool** — the paste chord
+needs `ydotoold` listening on `$XDG_RUNTIME_DIR/.ydotool_socket`. Whispr uses
+the `ydotool` that is already installed on the machine and **never installs or
+downloads it**: if the package is there but its daemon is dormant, Whispr starts
+that daemon itself at launch (or on the first chord) and points it at the same
+socket. `whispr doctor` says which of the two happened. If `ydotool` is not
+installed at all, the chord falls back to `wtype`, and the daemon log names the
+backend it used (`via paste/ydotool` or `via paste/wtype`), so a silent fallback
+is no longer silent. You can also enable the distro unit yourself:
+`systemctl --user enable --now ydotoold.service` (Arch ships it; nothing in
+Whispr does this for you).
 
 **A bare `v` appears instead of the text** — the paste chord lost its modifier,
 so the app received a plain `v` instead of Ctrl+V. The modifier is now held
@@ -473,7 +485,9 @@ next key literally", and the chord's own `v` is what lands. Terminals are now
 recognised from the compositor, from KDE's `kdotool`, from X11's `WM_CLASS`, and
 otherwise from the accessibility app name. If it still happens, `whispr logs -f`
 names the backend that sent the chord, and `inject.method = "ydotool"` or
-`"xdotool"` pins it to one.
+`"xdotool"` pins it to one. On compositors that cannot name the focused window
+(COSMIC), ydotool is the only path whose modifier is guaranteed to arrive —
+the `ydotool daemon` line in `whispr doctor` is the one to check first.
 
 **Nothing recorded** — `whispr devices`, then set `audio.source`.
 

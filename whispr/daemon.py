@@ -18,7 +18,7 @@ from typing import Any
 
 from . import audio, ax, config, history, inject, ipc, stt, textfmt
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 
 def log(message: str) -> None:
@@ -237,6 +237,10 @@ class Daemon:
         threading.Thread(target=self._serve, name="ipc", daemon=True).start()
 
         log(f"daemon {VERSION} started ({inject.session_kind()}, inject={self._inject_method()})")
+        # The paste chord is only reliable through uinput on compositors that
+        # drop a virtual-keyboard modifier (COSMIC): make sure the ydotool
+        # daemon this machine already has is up, before the first dictation.
+        threading.Thread(target=self._ensure_ydotoold, name="ydotoold", daemon=True).start()
         self.engine.warm_async()
         threading.Thread(target=self.sync_pending, name="history-resync", daemon=True).start()
 
@@ -745,6 +749,19 @@ class Daemon:
             return inject.resolve_method(self.cfg)
         except Exception as exc:
             return f"none ({exc})"
+
+    def _ensure_ydotoold(self) -> None:
+        """Start the installed `ydotoold` if it is dormant; never install it."""
+        try:
+            socket = inject.ydotool_socket_path()
+            if inject.ydotool_daemon_running():
+                log(f"ydotool: daemon listening on {socket}")
+            elif inject.ensure_ydotool():
+                log(f"ydotool: started the installed ydotoold on {socket}")
+            elif inject._ydotool_available():
+                log("ydotool: daemon unavailable, paste chords go through the compositor")
+        except Exception as exc:  # noqa: BLE001
+            log(f"ydotool: {exc}")
 
     def status(self) -> dict[str, Any]:
         engine_info = self._engine_info()

@@ -258,6 +258,75 @@ def _ydotool_available() -> bool:
     return shutil.which("ydotool") is not None
 
 
+def ydotool_socket_path() -> str:
+    """The socket the installed ydotool talks to, wherever this distro puts it."""
+    explicit = os.environ.get("YDOTOOL_SOCKET", "").strip()
+    if explicit:
+        return explicit
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.path.join(runtime, ".ydotool_socket")
+
+
+def ydotool_daemon_running() -> bool:
+    try:
+        return os.path.exists(ydotool_socket_path())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+# Starting the daemon is retried at most this often: a dictation every few
+# seconds must not spawn a `ydotoold` each time when it cannot come up.
+YDOTOOLD_RETRY_S = 30.0
+_ydotool_lock = threading.Lock()
+_ydotool_started_at = 0.0
+
+
+def ensure_ydotool() -> bool:
+    """True when this machine's ydotool daemon can be talked to.
+
+    Whispr never installs or downloads ydotool: it drives the copy that is
+    already installed. `ydotool key` needs `ydotoold` listening on a socket,
+    and when that daemon was not running the chord silently fell through to
+    wtype -- which loses the modifier on some compositors (COSMIC) and leaves
+    a bare "v" in the field instead of the dictation. Starting the installed
+    daemon once is the fix; no package is added.
+    """
+    global _ydotool_started_at
+    if not _ydotool_available():
+        return False
+    if ydotool_daemon_running():
+        return True
+    with _ydotool_lock:
+        if ydotool_daemon_running():
+            return True
+        now = time.monotonic()
+        if now - _ydotool_started_at < YDOTOOLD_RETRY_S:
+            return False
+        _ydotool_started_at = now
+    daemon = shutil.which("ydotoold")
+    if not daemon:
+        return False
+    try:
+        subprocess.Popen(
+            # -p makes the daemon bind exactly where ydotool_socket_path()
+            # looks: ydotoold itself ignores YDOTOOL_SOCKET and would fall back
+            # to the default path, leaving the client on a socket nobody serves.
+            [daemon, "-p", ydotool_socket_path()],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            # Detached: it has to outlive this chord and a daemon restart.
+            start_new_session=True,
+        )
+    except Exception:  # noqa: BLE001
+        return False
+    for _ in range(40):
+        if ydotool_daemon_running():
+            return True
+        time.sleep(0.03)
+    return False
+
+
 def _ydotool_keys(*events: str) -> None:
     """Send key events through uinput. `events` are KEY_* codes:state pairs."""
     result = _run(["ydotool", "key", *events], timeout=5)
@@ -340,23 +409,34 @@ def _wtype_key(shortcut: str) -> None:
         raise InjectError(result.stderr.decode("utf-8", "replace").strip())
 
 
-def _send_shortcut(shortcut: str) -> None:
-    """Fire one chord, trying the backends that actually work on this box."""
+def _send_shortcut(shortcut: str) -> str:
+    """Fire one chord, trying the backends that actually work on this box.
+
+    Returns the backend that sent it, so the daemon log says whether the chord
+    went out through uinput (ydotool) or the compositor (wtype): the two behave
+    very differently when a modifier is involved.
+    """
     # A shortcut with no modifier is not a chord: sending "v" types a literal
     # v into the field. Refuse it so the caller pastes some other way instead.
     if len([part for part in shortcut.split("+") if part.strip()]) < 2:
         raise InjectError(f"paste shortcut {shortcut!r} needs a modifier")
     errors: list[str] = []
     if _ydotool_available():
-        try:
-            _ydotool_key(shortcut)
-            return
-        except Exception as exc:
-            errors.append(f"ydotool: {exc}")
+        # ydotool writes into uinput, so the modifier reaches every compositor.
+        # It is only usable while ydotoold is up, and the installed daemon is
+        # started here rather than left to a human `systemctl` call.
+        if ensure_ydotool():
+            try:
+                _ydotool_key(shortcut)
+                return "ydotool"
+            except Exception as exc:
+                errors.append(f"ydotool: {exc}")
+        else:
+            errors.append(f"ydotool: daemon not running ({ydotool_socket_path()})")
     if shutil.which("wtype"):
         try:
             _wtype_key(shortcut)
-            return
+            return "wtype"
         except Exception as exc:
             errors.append(f"wtype: {exc}")
     if shutil.which("xdotool"):
@@ -369,13 +449,13 @@ def _send_shortcut(shortcut: str) -> None:
             )
             if result.returncode != 0:
                 raise InjectError(result.stderr.decode("utf-8", "replace").strip())
-            return
+            return "xdotool"
         except Exception as exc:
             errors.append(f"xdotool: {exc}")
     raise InjectError("; ".join(errors) or "no keyboard backend available")
 
 
-def _paste_via_clipboard(text: str, cfg: config.Config, window_class: str) -> None:
+def _paste_via_clipboard(text: str, cfg: config.Config, window_class: str) -> str:
     restore = bool(cfg.get("inject.restore_clipboard", True))
     previous = clipboard_read() if restore else ""
     if not clipboard_write(text):
@@ -392,7 +472,7 @@ def _paste_via_clipboard(text: str, cfg: config.Config, window_class: str) -> No
     if is_terminal(window_class):
         shortcut = str(cfg.get("inject.terminal_paste_shortcut", "ctrl+shift+v"))
     try:
-        _send_shortcut(shortcut)
+        backend = _send_shortcut(shortcut)
     finally:
         # Only give the old clipboard back if nothing else claimed it in the
         # meantime, otherwise a quick copy by the user would be overwritten.
@@ -406,11 +486,14 @@ def _paste_via_clipboard(text: str, cfg: config.Config, window_class: str) -> No
                     clipboard_write(previous)
 
             threading.Thread(target=restore, name="clipboard-restore", daemon=True).start()
+    return backend
 
 
 def _ydotool_type(text: str, delay_ms: int) -> None:
     if not shutil.which("ydotool"):
         raise InjectError("ydotool not installed")
+    # Old ydotool builds wrote to uinput themselves; new ones need the daemon.
+    ensure_ydotool()
     result = _run(
         ["ydotool", "type", "--key-delay", str(max(0, delay_ms)), "--", text],
         timeout=60,
@@ -511,8 +594,10 @@ def inject(text: str, cfg: config.Config, window_class: str = "") -> str:
 
     for name, fn in attempts:
         try:
-            fn()
-            return name
+            backend = fn()
+            # "paste/wtype" in the log names the difference that matters when
+            # a chord goes missing: which backend pressed the keys.
+            return f"{name}/{backend}" if name == "paste" and backend else name
         except Exception as exc:  # try the next strategy
             errors.append(f"{name}: {exc}")
 

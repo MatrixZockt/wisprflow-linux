@@ -116,6 +116,33 @@ def collect(cfg: config.Config | None = None) -> list[Check]:
     detail = ", ".join(f"{k}={'yes' if v else 'no'}" for k, v in methods.items())
     checks.append(Check(OK if any(methods.values()) else FAIL, "Inject backends", detail))
 
+    # ydotool's daemon is what makes the paste chord layout- and
+    # compositor-proof; without it the chord falls back to wtype, which on
+    # some compositors (COSMIC) loses the modifier and pastes a bare "v".
+    if methods["ydotool"]:
+        socket = inject.ydotool_socket_path()
+        if inject.ydotool_daemon_running():
+            checks.append(Check(OK, "ydotool daemon", f"listening on {socket}"))
+        elif shutil.which("ydotoold"):
+            checks.append(
+                Check(
+                    WARN,
+                    "ydotool daemon",
+                    f"not running ({socket} missing) — starts on the next dictation",
+                    "If paste keeps failing: systemctl --user enable --now ydotoold.service",
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    WARN,
+                    "ydotool daemon",
+                    "ydotoold not installed, chords go through the compositor",
+                    "Optional: install the ydotool package so the chord works on "
+                    "compositors where wtype drops the modifier (e.g. COSMIC).",
+                )
+            )
+
     # Overlay -------------------------------------------------------------- #
     try:
         from .daemon import _gtk_python

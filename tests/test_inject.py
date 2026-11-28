@@ -180,3 +180,95 @@ def test_type_prefers_ydotool_over_wtype(monkeypatch):
 
     inject._type_with_best_backend("hello", 2)
     assert used == ["ydotool"]
+
+
+def test_ydotool_socket_path_honours_the_environment(monkeypatch):
+    monkeypatch.setenv("YDOTOOL_SOCKET", "/tmp/custom.sock")
+    assert inject.ydotool_socket_path() == "/tmp/custom.sock"
+
+    monkeypatch.delenv("YDOTOOL_SOCKET")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
+    assert inject.ydotool_socket_path() == "/run/user/1000/.ydotool_socket"
+
+
+def test_ensure_ydotool_leaves_a_listening_daemon_alone(monkeypatch):
+    monkeypatch.setattr(inject, "_ydotool_available", lambda: True)
+    monkeypatch.setattr(inject, "ydotool_daemon_running", lambda: True)
+    spawned = []
+    monkeypatch.setattr(inject.subprocess, "Popen", lambda *a, **k: spawned.append(a))
+
+    assert inject.ensure_ydotool() is True
+    assert spawned == []
+
+
+def test_ensure_ydotool_does_not_start_what_is_not_installed(monkeypatch):
+    monkeypatch.setattr(inject, "_ydotool_available", lambda: False)
+    monkeypatch.setattr(inject, "ydotool_daemon_running", lambda: False)
+    monkeypatch.setattr(inject.shutil, "which", lambda name: None)
+
+    assert inject.ensure_ydotool() is False
+
+
+def test_ensure_ydotool_starts_the_daemon_that_is_already_installed(monkeypatch):
+    """The reported case: ydotool present, ydotoold not running. No download."""
+    monkeypatch.setattr(inject, "_ydotool_available", lambda: True)
+    state = {"running": False}
+    monkeypatch.setattr(inject, "ydotool_daemon_running", lambda: state["running"])
+    monkeypatch.setattr(inject.shutil, "which", lambda name: f"/usr/bin/{name}")
+    calls = []
+
+    def fake_popen(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        state["running"] = True
+
+    monkeypatch.setattr(inject.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(inject, "_ydotool_started_at", 0.0)
+
+    assert inject.ensure_ydotool() is True
+    # ydotoold ignores YDOTOOL_SOCKET, so the path has to be passed to it.
+    assert calls[0][0][:2] == ["/usr/bin/ydotoold", "-p"]
+    assert calls[0][0][2] == inject.ydotool_socket_path()
+    assert calls[0][1]["start_new_session"] is True
+
+
+def test_ensure_ydotool_is_not_respawned_on_every_dictation(monkeypatch):
+    monkeypatch.setattr(inject, "_ydotool_available", lambda: True)
+    monkeypatch.setattr(inject, "ydotool_daemon_running", lambda: False)
+    monkeypatch.setattr(inject.shutil, "which", lambda name: f"/usr/bin/{name}")
+    spawned = []
+    monkeypatch.setattr(inject.subprocess, "Popen", lambda *a, **k: spawned.append(a))
+    monkeypatch.setattr(inject.time, "monotonic", lambda: 1000.0)
+    monkeypatch.setattr(inject.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(inject, "_ydotool_started_at", 999.0)
+
+    assert inject.ensure_ydotool() is False
+    assert spawned == []
+
+
+def test_send_shortcut_uses_the_daemon_it_just_started(monkeypatch):
+    monkeypatch.setattr(inject, "_ydotool_available", lambda: True)
+    monkeypatch.setattr(inject, "ensure_ydotool", lambda: True)
+    monkeypatch.setattr(inject, "_ydotool_key", lambda shortcut: None)
+    monkeypatch.setattr(inject.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    assert inject._send_shortcut("ctrl+v") == "ydotool"
+
+
+def test_send_shortcut_names_wtype_when_the_daemon_stays_down(monkeypatch):
+    """COSMIC: no ydotoold, so the chord goes to wtype -- visible in the log."""
+    monkeypatch.setattr(inject, "_ydotool_available", lambda: True)
+    monkeypatch.setattr(inject, "ensure_ydotool", lambda: False)
+    monkeypatch.setattr(inject.shutil, "which", lambda name: f"/usr/bin/{name}")
+    sent = []
+    monkeypatch.setattr(inject, "_wtype_key", lambda shortcut: sent.append(shortcut))
+
+    assert inject._send_shortcut("ctrl+v") == "wtype"
+    assert sent == ["ctrl+v"]
+
+
+def test_inject_reports_the_backend_that_pressed_the_chord(monkeypatch):
+    monkeypatch.setattr(inject, "resolve_method", lambda cfg: "paste")
+    monkeypatch.setattr(inject, "active_window_class", lambda: "cosmic-term")
+    monkeypatch.setattr(inject, "_paste_via_clipboard", lambda *a: "wtype")
+
+    assert inject.inject("hello", config.Config()) == "paste/wtype"
