@@ -554,7 +554,7 @@ levelbar > trough > block.empty { background-color: transparent; min-height: 8px
     padding: 40px 40px 32px 40px;
     box-shadow: 0 18px 40px rgba(23, 18, 13, 0.08), 0 2px 6px rgba(23, 18, 13, 0.04);
 }
-.auth-wordmark { font-size: 24px; font-weight: 800; letter-spacing: -0.9px; color: #1A1A1A; }
+.auth-wordmark { font-size: 26px; font-weight: 800; letter-spacing: -1.1px; color: #1A1A1A; }
 .auth-title { font-size: 27px; font-weight: 600; letter-spacing: -0.7px; color: #1A1A1A; }
 .auth-sub { font-size: 14px; color: #6A6A69; }
 .auth-status { font-size: 13px; color: #57535C; }
@@ -956,7 +956,7 @@ def _window_size() -> tuple[tuple[int, int], tuple[int, int]]:
 
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application):
-        super().__init__(application=app, title="Whispr")
+        super().__init__(application=app, title="Wispr Flow")
         size, minimum = _window_size()
         self.set_default_size(*size)
         self.set_size_request(*minimum)
@@ -1207,11 +1207,11 @@ class MainWindow(Adw.ApplicationWindow):
         mark = _box(Gtk.Orientation.HORIZONTAL, 10)
         mark.set_halign(Gtk.Align.CENTER)
         mark.set_margin_bottom(30)
-        mark.append(_icon("whispr-mark.svg", 28))
-        mark.append(_label("Whispr", "auth-wordmark"))
+        mark.append(_icon("flow-mark.svg", 28))
+        mark.append(_label("Flow", "auth-wordmark"))
         card.append(mark)
 
-        title = _label("Sign in", "auth-title")
+        title = _label("Sign in to Flow", "auth-title")
         title.set_halign(Gtk.Align.CENTER)
         card.append(title)
 
@@ -1464,8 +1464,8 @@ class MainWindow(Adw.ApplicationWindow):
         brand = _box(Gtk.Orientation.HORIZONTAL, 9)
         brand.set_margin_bottom(30)
         brand.set_margin_start(1)
-        brand.append(_icon("whispr-mark.svg", 25))
-        brand.append(_label("Whispr", "wordmark"))
+        brand.append(_icon("flow-mark.svg", 25))
+        brand.append(_label("Flow", "wordmark"))
         self.plan_pill = _label("Basic", "plan-pill")
         self.plan_pill.set_valign(Gtk.Align.CENTER)
         self.plan_pill.set_margin_start(4)
@@ -2422,9 +2422,9 @@ class MainWindow(Adw.ApplicationWindow):
     @staticmethod
     def _pretty_app(name: str) -> str:
         base = Path(name).name
-        # Both ids are ours: the old one, and any run started before the move.
+        # Both ids are ours: the original, and the one a current build uses.
         if base.lower().startswith(("ai.whispr", "io.github.matrixzockt")):
-            return "Whispr"
+            return "Wispr Flow"
         if "." in base:
             base = base.split(".")[-1]
         mapping = {
@@ -3844,10 +3844,10 @@ class MainWindow(Adw.ApplicationWindow):
         body.append(self._section("Version"))
         card = _box(Gtk.Orientation.VERTICAL, 0, "tile")
         text = _box(Gtk.Orientation.VERTICAL, 4)
-        text.append(_label("Whispr for Linux", "list-title"))
+        text.append(_label("Wispr Flow for Linux", "list-title"))
         text.append(
             _label(
-                "Dictation through your own Wispr Flow account. Not affiliated with Wispr AI.",
+                "Dictation through your own Flow account. Not affiliated with Wispr AI.",
                 "list-sub",
                 wrap=True,
             )
@@ -4848,14 +4848,14 @@ def main() -> int:
     config.ensure_dirs()
     _apply_autostart()
     GLib.set_prgname("whispr")
-    GLib.set_application_name("Whispr")
+    GLib.set_application_name("Wispr Flow")
     try:
         # The real app is light-only; the window palette is its cream canvas.
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
     except Exception:
         pass
     try:
-        Gtk.Window.set_default_icon_name("whispr")
+        Gtk.Window.set_default_icon_name("wisprflow")
         # Windows/macOS show minimise, maximise and close together.
         Gtk.Settings.get_default().set_property(
             "gtk-decoration-layout", ":minimize,maximize,close"

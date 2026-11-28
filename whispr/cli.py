@@ -315,7 +315,7 @@ def set_autostart(enabled: bool) -> Path | None:
     path.write_text(
         "[Desktop Entry]\n"
         "Type=Application\n"
-        "Name=Whispr\n"
+        "Name=Wispr Flow\n"
         "Comment=Global push-to-talk listener\n"
         "Exec=wispr-flow up\n"
         "Terminal=false\n"
@@ -333,16 +333,17 @@ def _write_desktop_entries(remove: bool, autostart: bool) -> int:
     # On Wayland the compositor resolves a window's icon through its app id, so
     # the desktop file has to be named after the GTK application id.
     entry = apps_dir / f"{_desktop_wm_class()}.desktop"
-    icon = icons_root / "256x256" / "apps" / "whispr.png"
-    pixmap_icon = data_home / "pixmaps" / "whispr.png"
-    # Everything an older install left behind: the entry that was named after
-    # Wispr AI's app id, its icon, and the original whispr.desktop.
+    icon = icons_root / "256x256" / "apps" / "wisprflow.png"
+    pixmap_icon = data_home / "pixmaps" / "wisprflow.png"
+    # Anything an older install left behind, including the interim "Whispr"
+    # identity this project shipped for a while.
     legacy = [
         apps_dir / "whispr.desktop",
         apps_dir / "ai.whispr.Whispr.desktop",
+        apps_dir / "io.github.matrixzockt.Whispr.desktop",
         icons_root / "scalable" / "apps" / "whispr.svg",
-        icons_root / "256x256" / "apps" / "wisprflow.png",
-        data_home / "pixmaps" / "wisprflow.png",
+        icons_root / "256x256" / "apps" / "whispr.png",
+        data_home / "pixmaps" / "whispr.png",
     ]
     wrapper = Path.home() / ".local" / "bin" / "wispr-flow"
 
@@ -361,9 +362,9 @@ def _write_desktop_entries(remove: bool, autostart: bool) -> int:
         exe = Path(shutil.which("whispr") or "whispr")
     wrapper = _launcher_wrapper(exe)
 
-    # Our own icon tile, installed under the hicolor theme and pixmaps so both
-    # GTK and Qt-based launchers find it.
-    source_icon = ROOT / "assets" / "whispr.png"
+    # The Flow icon, installed under the hicolor theme and pixmaps so both GTK
+    # and Qt-based launchers find it.
+    source_icon = ROOT / "assets" / "wisprflow.png"
     if source_icon.exists():
         icon.parent.mkdir(parents=True, exist_ok=True)
         icon.write_bytes(source_icon.read_bytes())
@@ -380,12 +381,12 @@ def _write_desktop_entries(remove: bool, autostart: bool) -> int:
         "[Desktop Entry]\n"
         "Type=Application\n"
         "Version=1.5\n"
-        "Name=Whispr\n"
+        "Name=Wispr Flow\n"
         "GenericName=AI voice dictation\n"
-        "Comment=Speak naturally and your words appear in any app — dictated through your Wispr Flow account\n"
+        "Comment=Speak naturally and your words appear in any app\n"
         "Exec=wispr-flow\n"
         "TryExec=wispr-flow\n"
-        "Icon=whispr\n"
+        "Icon=wisprflow\n"
         "Terminal=false\n"
         "Categories=Utility;Accessibility;\n"
         "Keywords=wispr;flow;ai;dictation;speech;voice;transcription;typing;\n"

@@ -10,15 +10,19 @@ trademarks of Wispr AI. They appear in this project only to describe what the
 Software interoperates with and which accounts it signs in to. No affiliation,
 sponsorship, endorsement or licence is claimed or granted.
 
-**This project ships none of Wispr AI's brand assets.** The launcher icon
-(`assets/whispr.png`, drawn from `assets/whispr-icon.svg`) and the wordmark
-(`assets/whispr-mark*.svg`) are original artwork owned by this project and
-covered by the MIT licence. The application id `io.github.matrixzockt.Whispr`,
-the desktop entry and the window title are the project's own; they do not claim
-Wispr AI's namespace, and they were deliberately changed away from it. Wispr's
-name appears in the code and the UI only where the software has to say which
-service it signs in to or where a transcript came from — never as this
-product's name.
+**The marks in this repository are Wispr AI's, not ours.** The waveform in
+`assets/flow-mark*.svg`, the `Flow` wordmark and the launcher icon
+`assets/wisprflow.png` are trademarks or brand assets of Wispr AI. They are
+included for visual identification only: this client exists to sign users in to
+Flow, so it wears the name and mark of the product on its sign-in screen, the
+way any unofficial client does. **They are not covered by this project's MIT
+licence.** If you fork or redistribute this, replace them with your own artwork
+(see "If you fork this" below) — a redistributor who keeps them is the one
+taking the trademark risk, not the original author.
+
+What *is* this project's own is the application id `io.github.matrixzockt.Whispr`,
+the desktop entry's WM class and the code. Those do not claim Wispr AI's
+namespace.
 
 ## Runtime and build dependencies
 
@@ -53,15 +57,21 @@ Nothing here needs to be stripped of another company's branding — that has
 already been done, and the two places a user sees an identity (the launcher entry
 and the icon) are the project's own:
 
-- `assets/whispr-icon.svg` → `assets/whispr.png` — the launcher icon;
-- `assets/whispr-mark.svg`, `assets/whispr-mark-dark.svg` — the in-app wordmark;
-- the product name in `whispr/cli.py`'s desktop entries (`Name=Whispr`), the
-  application id in `whispr/app.py` and the window title.
+Everything a user sees of another company is in four places, and all four are
+swappable:
 
-If you fork, keep it that way: use your own name and icon, and refer to Wispr Flow
-only descriptively ("signs in to your Wispr Flow account"). Don't rename your fork
-to theirs, don't reuse their marks, and don't advertise it as an official or
-endorsed client — those are the things that turn a takedown into a claim.
+- `assets/wisprflow.png` — the launcher icon;
+- `assets/flow-mark.svg`, `assets/flow-mark-dark.svg` — the waveform beside the
+  wordmark on the sign-in card and in the sidebar;
+- the `Flow` wordmark labels in `whispr/app.py` (`auth-wordmark`, `wordmark`);
+- the product name in `whispr/cli.py`'s desktop and autostart entries
+  (`Name=Wispr Flow`) and the window title in `whispr/app.py`.
+
+Those are the marks the license above does not cover. Swap them for your own
+artwork and your own name and nothing in this repository is anybody else's brand.
+Whatever you do: don't advertise a fork as official or endorsed, don't take money
+for it, and stop the moment Wispr AI asks — those three are what keep the worst
+case a takedown instead of a claim.
 
 ## Reporting a problem
 
