@@ -19,14 +19,14 @@ what this is. It is a third-party client — not Wispr AI's product.
 | **Fully offline mode** | `stt.backend = "whispercpp"` — local Whisper, nothing leaves the machine |
 | **License** | Source-available, personal use only, no resale — see [LICENSE](LICENSE) |
 
-![The Wispr Flow window on Linux: dictation history on the left, insights and Notetaker on the right](docs/home.png)
+![The Wispr Flow window on Linux: dictation history on the left, the Your Insights card on the right](docs/home.png)
 
 ## Screenshots
 
 Everything here is this client running on Linux, rendered from a test profile
 with sample dictations — no mockups, no borrowed Mac screenshots. The window
-above is **Home**: a greeting, history grouped by day in one outlined card, your
-words and dictations on the right, and the Notetaker card.
+above is **Home**: a greeting, history grouped by day in one outlined card, and
+your total words, pace and streak in the Insights card on the right.
 
 **Notetaker** — one recorder bar, the next meetings pulled from your calendar,
 and every note whose transcript and summary the account has already written.
