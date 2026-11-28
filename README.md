@@ -1,8 +1,27 @@
-# Whispr
+# Whispr — Wispr Flow for Linux
 
-**Wispr Flow on Linux — their real backend, your account, a native Linux client.**
-Hold a key, talk naturally, and text appears in whatever app has focus.
-No Wine, no Windows VM, no re-implementation of the model.
+**An unofficial Linux desktop client for Wispr Flow.** Hold a key, talk
+naturally, and text appears in whatever app has focus — using your own Wispr
+Flow account, their real dictation backend, and a native GTK4 window. No Wine,
+no Windows VM, no re-implementation of the model.
+
+> Searching for _Wispr Flow Linux_, _wisprflow for Linux_, a Linux dictation app,
+speech-to-text with a global hotkey, or an offline Whisper typing tool? That is
+what this is. It is a third-party client — not Wispr AI's product.
+
+|  |  |
+|---|---|
+| **What it is** | A GTK4 / Libadwaita desktop app plus a background daemon |
+| **Works on** | Wayland and X11, any desktop (GNOME, KDE, Hyprland, Sway, …) |
+| **Types into** | Any window with a text cursor, via `wtype`, `xdotool` or the clipboard |
+| **Uses** | Your own Wispr Flow plan through their `/llm/dictation` endpoint |
+| **Also** | Snippets, a personal dictionary, Notetaker, per-app styles, transforms |
+| **Fully offline mode** | `stt.backend = "whispercpp"` — local Whisper, nothing leaves the machine |
+| **License** | MIT (see [NOTICE.md](NOTICE.md) for trademarks) |
+
+![The Whispr Home window on Linux: dictation history on the left, weekly insights and Notetaker on the right](docs/home.png)
+
+![The Notetaker tab: a recorder bar, the next meetings, and your notes](docs/notetaker.png)
 
 ```
  hold Right Ctrl ──▶ mic (PipeWire) ──▶ api.wisprflow.ai /llm/dictation ──▶ paste into any window
@@ -435,6 +454,37 @@ whispr daemon -v                   # foreground with verbose logs
 
 Only `evdev` is a Python dependency for the default path; the Wispr backend is
 plain HTTPS, and the offline path is compiled C++ with system GTK for the UI.
+
+## FAQ
+
+**Is there an official Wispr Flow app for Linux?**
+No. Wispr AI ships macOS, Windows and iPhone builds only. This is an
+independent Linux client that signs in to *your* account through their own
+device-code flow and calls the same endpoint their desktop app calls.
+
+**Does it work on Wayland, or only X11?**
+Both. The app uses `wtype` on Wayland and `xdotool` on X11, with the clipboard
+as a fallback; the global hold-to-talk shortcut comes from `evdev`, so it does
+not depend on the compositor.
+
+**Do I need a paid Wispr Flow account?**
+You need an account, and what you dictate counts against your own plan. Plan
+tiers, word limits and billing stay entirely with Wispr AI.
+
+**Can it run with no network at all?**
+Yes — set `stt.backend = "whispercpp"`. That path builds whisper.cpp locally
+(CUDA, Vulkan or CPU) and never contacts their servers; snippets, the
+dictionary and per-app styles still work, because formatting happens here.
+
+**What about snippets and the dictionary?**
+Both are applied on every path — including dictations that come back already
+formatted from your account — and both survive a restart; the Hub pages list
+what actually works on this machine.
+
+**Does it replace their Mac app?**
+For dictation, largely. Live in-pill transcription and live meeting
+translation need their streaming protocol, which is not reproduced here; see
+[What this Linux client cannot do](#what-this-linux-client-cannot-do).
 
 ## Legal, privacy and account risk
 
