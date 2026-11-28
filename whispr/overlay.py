@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Whispr overlay indicator.
+"""Wispr Flow for Linux overlay indicator.
 
 A small always-on-top pill drawn with GTK4 + gtk4-layer-shell. It is a separate
 process on purpose: the daemon stays headless, and this can run with the system
-Python that owns PyGObject, even when Whispr itself lives in a venv.
+Python that owns PyGObject, even when the app itself lives in a venv.
 
 The shape is Flow's own: a black capsule with white bars, resting 12 px above
 the bottom edge of the screen. At rest it shows the quiet little waveform; when

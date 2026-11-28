@@ -20,7 +20,7 @@ personal-use licence** (which grants no trademark rights at all). If you fork or
 (see "If you fork this" below) — a redistributor who keeps them is the one
 taking the trademark risk, not the original author.
 
-What *is* this project's own is the application id `io.github.matrixzockt.Whispr`,
+What *is* this project's own is the application id `io.github.matrixzockt.Wispr`,
 the desktop entry's WM class and the code. Those do not claim Wispr AI's
 namespace.
 

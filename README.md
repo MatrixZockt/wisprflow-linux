@@ -1,4 +1,4 @@
-# Whispr — Wispr Flow for Linux
+# Wispr Flow for Linux
 
 **An unofficial Linux desktop client for Wispr Flow.** Hold a key, talk
 naturally, and text appears in whatever app has focus — using your own Wispr
@@ -81,7 +81,7 @@ machine.
 
 ## What it does (and how it compares)
 
-| Wispr Flow on macOS/Windows | Whispr on Linux |
+| Wispr Flow on macOS/Windows | Wispr Flow for Linux (this client) |
 |---|---|
 | Hold-to-talk in every app | ✅ global push-to-talk via `evdev` — terminals, browsers, games, Electron, anything with a cursor |
 | Their server-side model and formatting | ✅ the same `api.wisprflow.ai` dictation endpoint, with your login |
@@ -187,7 +187,7 @@ Hold **Right Ctrl**, speak, release. Text lands at the cursor.
 `whispr desktop` (run by the installer) adds a **Wispr Flow** entry to your app
 launcher with the Flow icon, plus an XDG autostart entry that starts the
 dictation daemon at login. The entry is named after the GTK application id
-(`io.github.matrixzockt.Whispr.desktop`) so Wayland panels match the running
+(`io.github.matrixzockt.Wispr.desktop`) so Wayland panels match the running
 window to it,
 and it launches through `~/.local/bin/wispr-flow` — a path without spaces, which
 is what app menus that probe `Exec` need. The icon is installed as both a
@@ -466,16 +466,16 @@ with `wl-copy` plus a `ydotool` chord; X11 uses `xdotool`. `wtype` is only tried
 on US-style layouts — elsewhere it types the wrong characters.
 
 **The chord went through the compositor instead of ydotool** — the paste chord
-needs `ydotoold` listening on `$XDG_RUNTIME_DIR/.ydotool_socket`. Whispr uses
+needs `ydotoold` listening on `$XDG_RUNTIME_DIR/.ydotool_socket`. The client uses
 the `ydotool` that is already installed on the machine and **never installs or
-downloads it**: if the package is there but its daemon is dormant, Whispr starts
+downloads it**: if the package is there but its daemon is dormant, it starts
 that daemon itself at launch (or on the first chord) and points it at the same
 socket. `whispr doctor` says which of the two happened. If `ydotool` is not
 installed at all, the chord falls back to `wtype`, and the daemon log names the
 backend it used (`via paste/ydotool` or `via paste/wtype`), so a silent fallback
 is no longer silent. You can also enable the distro unit yourself:
 `systemctl --user enable --now ydotoold.service` (Arch ships it; nothing in
-Whispr does this for you).
+the client does this for you).
 
 **A bare `v` appears instead of the text** — the paste chord lost its modifier,
 so the app received a plain `v` instead of Ctrl+V. The modifier is now held
@@ -494,20 +494,20 @@ the `ydotool daemon` line in `whispr doctor` is the one to check first.
 **On COSMIC, dictating into a terminal leaves a `v`** — COSMIC names no focused
 window: `cosmic-comp` does not implement the wlr foreign-toplevel manager, its
 ext list protocol carries no activated state, and `cosmic-term` does not enable
-accessibility, so nothing can tell Whispr that the target is a terminal. It
+accessibility, so nothing can tell the client that the target is a terminal. It
 sends Ctrl+V, and the shell reads that as "insert the next key literally" —
-the chord's own `v`. Two ways to give Whispr the name, either is enough:
+the chord's own `v`. Two ways to give the client the name, either is enough:
 
 - `cosmic-ext-window-helper` (pipx/uv), which asks COSMIC's own toplevel
-  protocol: `pipx install cosmic-ext-window-helper`. Whispr uses it when it is
-  on `PATH` and logs the app it named.
+  protocol: `pipx install cosmic-ext-window-helper`. The client uses it when
+  it is on `PATH` and logs the app it named.
 - name the terminal yourself in `~/.config/whispr/config.toml` —
   `[inject] terminal_classes = ["com.system76.CosmicTerm"]` — then restart the
   daemon. `whispr doctor` shows the focused app and which chord it will use,
   so you can confirm it says `ctrl+shift+v` before dictating.
 
-COSMIC Terminal is already in Whispr's built-in list, so only an unusual
-terminal needs the config line. Whispr does not install either of these.
+COSMIC Terminal is already in the client's built-in list, so only an unusual
+terminal needs the config line. The client does not install either of these.
 
 **Nothing recorded** — `whispr devices`, then set `audio.source`.
 
@@ -581,7 +581,7 @@ This is an independent, unofficial client. The short version:
 their trademarks, used only to say what this interoperates with.
 - **Their branding, by design.** The window wears Flow's own name, waveform and
   icon because that is the product it signs in to and the screen users recognise.
-  The application id (`io.github.matrixzockt.Whispr`) is this project's own, not
+  The application id (`io.github.matrixzockt.Wispr`) is this project's own, not
   theirs, and the marks are  theirs, not ours — see [NOTICE.md](NOTICE.md) if you
   redistribute, because the licence grants no trademark rights. Shipping a client
   under another company's name is the single biggest legal exposure here; it is a
@@ -604,13 +604,14 @@ reverse-engineering statement, takedown policy and limitation of liability, and
 
 ## License
 
-The project is **source-available under the Whispr Personal-Use Licence 1.0** —
-see [LICENSE](LICENSE). In short: use it yourself, free of charge, on your own
-machines; modify it for yourself; share an unmodified copy for free with the
-licence and notices intact. You may **not** sell it, resell it, charge for it,
-host it as a service, publish a modified build, or use Wispr AI's name or marks
-to promote a copy, and you get it with **no warranty**. It is not an
-open-source licence, so it is not intended for distribution packaging.
+The project is **source-available under the Wispr Flow for Linux Personal-Use
+Licence 1.0** — see [LICENSE](LICENSE). In short: use it yourself, free of
+charge, on your own machines; modify it for yourself; share an unmodified copy
+for free with the licence and notices intact. You may **not** sell it, resell
+it, charge for it, host it as a service, publish a modified build, or use
+Wispr AI's name or marks to promote a copy, and you get it with **no
+warranty**. It is not an open-source licence, so it is not intended for
+distribution packaging.
 
 The authors stop distributing the project on request from Wispr AI or any other
 rights holder — see section 6 of the licence and [DISCLAIMER.md](DISCLAIMER.md).

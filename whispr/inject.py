@@ -319,7 +319,7 @@ _ydotool_started_at = 0.0
 def ensure_ydotool() -> bool:
     """True when this machine's ydotool daemon can be talked to.
 
-    Whispr never installs or downloads ydotool: it drives the copy that is
+    The client never installs or downloads ydotool: it drives the copy that is
     already installed. `ydotool key` needs `ydotoold` listening on a socket,
     and when that daemon was not running the chord silently fell through to
     wtype -- which loses the modifier on some compositors (COSMIC) and leaves

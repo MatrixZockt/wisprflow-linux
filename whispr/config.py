@@ -1,4 +1,4 @@
-"""Configuration loading, defaults and paths for Whispr."""
+"""Configuration loading, defaults and paths for Wispr Flow for Linux."""
 
 from __future__ import annotations
 
@@ -266,7 +266,7 @@ class Config:
         path = path or config_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         header = (
-            "# Whispr configuration\n"
+            "# Wispr Flow for Linux configuration\n"
             "# Regenerate defaults with: whispr config --reset\n"
             "# Full reference: config.example.toml\n\n"
         )
@@ -303,7 +303,7 @@ def _fmt_value(value: Any) -> str:
 
 
 def dump_toml(data: dict[str, Any]) -> str:
-    """Small TOML writer for the plain types Whispr uses."""
+    """Small TOML writer for the plain types this client uses."""
     lines: list[str] = []
     scalars = {k: v for k, v in data.items() if not isinstance(v, dict)}
     for key, value in scalars.items():

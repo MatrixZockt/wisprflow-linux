@@ -1,4 +1,4 @@
-"""Whispr daemon: hotkey -> microphone -> Whisper -> focused window."""
+"""Wispr Flow for Linux daemon: hotkey -> microphone -> Whisper -> focused window."""
 
 from __future__ import annotations
 
@@ -189,7 +189,7 @@ def notify(message: str, urgency: str = "normal") -> None:
     if shutil.which("notify-send"):
         try:
             subprocess.Popen(
-                ["notify-send", "-a", "whispr", "-u", urgency, "Whispr", message],
+                ["notify-send", "-a", "whispr", "-u", urgency, "Wispr Flow", message],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )

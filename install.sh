@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Whispr installer.
+# Wispr Flow for Linux installer.
 #
 #   ./install.sh                 install the native client
 #   ./install.sh --local-whisper  also build whisper.cpp + download the model
@@ -112,7 +112,7 @@ if [ "$WITH_SERVICE" = "1" ]; then
   say "Installing systemd user service"
   cat > "$unit_dir/whispr.service" <<EOF
 [Unit]
-Description=Whispr dictation daemon (Wispr Flow + optional local Whisper)
+Description=Wispr Flow for Linux dictation daemon (cloud + optional local Whisper)
 Documentation=file://$ROOT/README.md
 After=graphical-session.target pipewire.service
 PartOf=graphical-session.target
@@ -150,7 +150,7 @@ Next steps:
   2. whispr doctor          # hotkey, mic, insertion, account
   3. whispr test            # record 4s and print the transcript
   4. $([ "$WITH_SERVICE" = "1" ] && echo "systemctl --user status whispr" || echo "whispr up                 # start the daemon")
-  5. Open "Whispr" from your app launcher (or run: whispr app)
+  5. Open "Wispr Flow" from your app launcher (or run: whispr app)
   6. Hold Right Ctrl, speak, release — text lands in the focused app.
 
 Hyprland: exec-once = $HOME/.local/bin/whispr up
