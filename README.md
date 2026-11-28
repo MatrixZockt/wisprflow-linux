@@ -490,6 +490,7 @@ errors appear in the log.
 uv pip install --python .venv/bin/python -e ".[dev]"
 .venv/bin/python -m pytest -q      # unit tests, no microphone needed
 whispr daemon -v                   # foreground with verbose logs
+python3 scripts/screenshots.py     # regenerate the README shots (Xvfb + ImageMagick)
 ```
 
 Only `evdev` is a Python dependency for the default path; the Wispr backend is
