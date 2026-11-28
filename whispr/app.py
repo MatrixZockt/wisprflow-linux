@@ -1459,9 +1459,13 @@ class MainWindow(Adw.ApplicationWindow):
         self.event_popover.popup()
 
     def _toggle_sidebar(self, _button=None) -> None:
+        # A manual toggle always wins: stop folding the sidebar on resize, so
+        # the next poll does not hide a sidebar the user just asked for.
+        self._sidebar_auto = False
         self.sidebar.set_visible(not self.sidebar.get_visible())
 
     def _build_sidebar(self) -> Gtk.Box:
+        self._sidebar_auto = True
         sidebar = _box(Gtk.Orientation.VERTICAL, 0, "sidebar")
         sidebar.set_size_request(262, -1)
         sidebar.set_hexpand(False)
@@ -4556,9 +4560,32 @@ class MainWindow(Adw.ApplicationWindow):
             if link.get_visible() != show_invites:
                 link.set_visible(show_invites)
 
+    def _fit_sidebar(self) -> None:
+        """Drop the sidebar when the window is too narrow to hold it and a page.
+
+        The sidebar is 298px of the window, and the widest page (Settings) needs
+        708px of its own, so below roughly 1010px the stack is allocated wider
+        than the window and GTK clips the right edge of every page. The header
+        keeps a toggle, so the navigation is one click away instead.
+        """
+        if not getattr(self, "_sidebar_auto", False):
+            return
+        sidebar = getattr(self, "sidebar", None)
+        if sidebar is None:
+            return
+        width = self.get_width()
+        if width <= 0:
+            return
+        want = width >= self.SIDEBAR_MIN_WINDOW
+        if sidebar.get_visible() != want:
+            sidebar.set_visible(want)
+
+    SIDEBAR_MIN_WINDOW = 1010
+
     def _poll(self) -> bool:
-        self._adapt_chrome()
+        self._fit_sidebar()
         self._fit_home_columns()
+        self._adapt_chrome()
         try:
             status = ipc.request({"cmd": "status"}, timeout=2.0)
         except Exception:
