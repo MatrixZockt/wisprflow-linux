@@ -14,13 +14,20 @@ Also included: a fully offline mode using **whisper.cpp** (the actual OpenAI
 Whisper weights, compiled for your GPU) for when you want nothing to leave the
 machine.
 
-> **Unofficial client.** This project is not affiliated with Wispr Flow. It signs
-> in with your own account through their own device-code flow and calls the same
-> endpoints their desktop app calls. Those endpoints are private, so they can
-> change without notice, and using a third-party client may conflict with their
-> terms of service. If you need a guaranteed-blessed setup, use their official
-> Windows/Mac app. Set `stt.backend = "whispercpp"` for a fully independent,
-> fully open-source path.
+> **Unofficial client — read [DISCLAIMER.md](DISCLAIMER.md) before you install.**
+> This project is not affiliated with, endorsed by, or supported by Wispr AI.
+> It signs in with your own account through their own device-code flow and calls
+> the same private endpoints their desktop app calls, identifying itself as their
+> Windows build because the API has no Linux value. Those endpoints are private,
+> so they can change without notice, and **using a third-party client may breach
+> their terms of service and put your account at risk** — up to suspension. If you
+> need a guaranteed-blessed setup, use their official Windows/Mac app. Set
+> `stt.backend = "whispercpp"` for a fully independent, fully open-source path
+> that never touches their servers.
+>
+> "Wispr" and "Wispr Flow" are trademarks of Wispr AI; they are used here only to
+> describe compatibility. No licence to their marks, logos or code is granted —
+> see [NOTICE.md](NOTICE.md).
 
 ## What it does (and how it compares)
 
@@ -76,7 +83,7 @@ No NVIDIA? The same commands work with `vulkan-icd-loader` + `shaderc`
 ## Install
 
 ```bash
-git clone https://github.com/your-name/whispr && cd whispr
+git clone https://github.com/MatrixZockt/wisprflow-linux.git whispr && cd whispr
 ./install.sh                 # venv + `whispr` on PATH (add --local-whisper for offline)
 whispr login                 # opens wisprflow.ai, approve, done
 whispr doctor                # hotkey, mic, insertion, account
@@ -428,7 +435,31 @@ whispr daemon -v                   # foreground with verbose logs
 Only `evdev` is a Python dependency for the default path; the Wispr backend is
 plain HTTPS, and the offline path is compiled C++ with system GTK for the UI.
 
+## Legal, privacy and account risk
+
+This is an independent, unofficial client. The short version:
+
+- **Not affiliated.** No connection to Wispr AI. "Wispr" and "Wispr Flow" are
+their trademarks, used only to say what this interoperates with.
+- **Your account, your risk.** The client talks to their private API as their
+Windows build. That may violate their terms of service, and they can change the
+API or suspend an account at any time. Use your own account, never someone
+else's.
+- **Your data.** With the default engine, audio goes to Wispr Flow's servers the
+same way their app sends it, and dictation history is stored in your account when
+sharing is on. Local history is text-only unless you enable `history.keep_audio`.
+Switch to `stt.backend = "whispercpp"` and nothing leaves the machine.
+- **No warranty.** MIT-licensed software provided "as is", with no support,
+SLA or fitness guarantee; you are responsible for how you use it and for
+complying with the law and with any agreement you have with Wispr AI.
+
+Read [DISCLAIMER.md](DISCLAIMER.md) for the full text, including the
+reverse-engineering statement, takedown policy and limitation of liability, and
+[NOTICE.md](NOTICE.md) for third-party components and trademark attribution.
+
 ## License
 
 MIT — see [LICENSE](LICENSE). Whisper model weights are downloaded from Hugging
-Face under their own licenses.
+Face under their own licenses; third-party components keep their own, listed in
+[NOTICE.md](NOTICE.md). The disclaimer and notice files are part of the
+distribution: keep them if you fork or redistribute.
