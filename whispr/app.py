@@ -575,6 +575,10 @@ levelbar > trough > block.empty { background-color: transparent; min-height: 8px
 .auth-link:hover { color: #1A1A1A; background-color: transparent; }
 .auth-note { border-top: 1px solid rgba(23, 18, 13, 0.08); padding-top: 24px; }
 
+/* Adwaita draws a floating pill when a scroller hits its end. Nothing else in
+   this window bounces, so it reads as a stray chip hovering over the page. */
+overshoot, undershoot { background: none; box-shadow: none; }
+
 scrollbar { background: transparent; }
 scrollbar slider {
     background-color: rgba(23, 18, 13, 0.16);
