@@ -257,3 +257,26 @@ def test_wait_for_note_stops_when_summary_is_ready(monkeypatch):
     result = flow.wait_for_note("meeting-1", timeout=5, interval=0)
     assert result["summary"] == "Done"
     assert statuses == ["transcribing", "transcribing", "summarizing"]
+
+
+def test_pull_meetings_takes_the_account_rows_and_the_watermark(monkeypatch):
+    calls = []
+
+    def fake_request(method, path, payload=None, params=None, timeout=30.0, base=None):
+        calls.append({"path": path, "payload": payload})
+        return {
+            "acked": [],
+            "pull": [{"id": "meeting-1", "title": "Weekly sync"}, "junk"],
+            "sync_time": "1234",
+        }
+
+    monkeypatch.setattr(flow, "_auth", lambda: make_auth())
+    monkeypatch.setattr(flow, "_request", fake_request)
+    rows, watermark = flow.pull_meetings("99")
+    # A pull is the same endpoint with no local rows, so their server answers
+    # with everything this client has not seen instead of only an ack.
+    assert calls[-1]["path"] == "/api/v1/meetings/sync"
+    assert calls[-1]["payload"]["meetings"] == []
+    assert calls[-1]["payload"]["last_sync_time"] == "99"
+    assert [row["id"] for row in rows] == ["meeting-1"]
+    assert watermark == "1234"

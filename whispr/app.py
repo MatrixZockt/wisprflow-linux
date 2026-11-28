@@ -346,9 +346,10 @@ headerbar .window-btn.window-close:hover image { color: #FFFFFF; }
     font-weight: 400;
     color: #71716e;
 }
-/* The real teaser is blurred rather than hidden, so it reads as content the
-   account has not unlocked yet. */
-.insights-stat {
+/* The teaser is blurred rather than hidden while there is nothing to show, so
+   it reads as a preview. Once the history has dictations the same strip is the
+   real thing, so the blur comes off with the class. */
+.insights-card.insights-locked .insights-stat {
     filter: blur(3.85px);
     opacity: 0.9;
 }
@@ -358,7 +359,8 @@ headerbar .window-btn.window-close:hover image { color: #FFFFFF; }
     line-height: 28px;
     font-weight: 600;
 }
-.insights-value { color: #1a1a1a; opacity: 0.5; }
+.insights-value { color: #1a1a1a; }
+.insights-card.insights-locked .insights-value { opacity: 0.5; }
 .insights-label { color: #71716e; }
 
 .tile {
@@ -2160,6 +2162,90 @@ class MainWindow(Adw.ApplicationWindow):
             self.notes_box.append(row)
             if index < len(notes) - 1:
                 self.notes_box.append(self._separator())
+        # Every look at the list is also a chance to pick up notes recorded on
+        # another device; the sync itself is rate-limited.
+        self._sync_notes_from_account()
+
+    NOTES_SYNC_SECONDS = 120
+
+    def _sync_notes_from_account(self) -> None:
+        """Import the account's Notetaker into the local list.
+
+        Recording pushes a meeting up (see `_start_note`), but the account is
+        also where notes from the Mac, Windows and web clients live. Their own
+        clients read both through `/meetings/sync`; this is the pull half, so a
+        note recorded anywhere else shows up here with its summary, speakers
+        and turns instead of only in the app that recorded it.
+        """
+        if not hasattr(self, "notes_box"):
+            return
+        if wispr_api.load_auth() is None:
+            return
+        if getattr(self, "_notes_sync_busy", False):
+            return
+        if time.monotonic() - getattr(self, "_notes_sync_at", 0.0) < self.NOTES_SYNC_SECONDS:
+            return
+        self._notes_sync_busy = True
+        self._notes_sync_at = time.monotonic()
+
+        def work() -> None:
+            imported = 0
+            try:
+                from whispr import flow
+
+                cfg = config.Config.load()
+                watermark = str(cfg.get("notetaker.last_sync_time", "0") or "0")
+                rows, sync_time = flow.pull_meetings(watermark)
+                store = history_mod.History()
+                known = {n.meeting_id for n in store.recent_notes(200) if n.meeting_id}
+                for row in rows[:25]:
+                    meeting_id = str(row.get("id") or "")
+                    if not meeting_id:
+                        continue
+                    if bool(row.get("is_deleted")):
+                        store.delete_note_by_meeting(meeting_id)
+                        continue
+                    if meeting_id in known:
+                        continue
+                    try:
+                        status = flow.meeting_status(meeting_id, "complete")
+                    except Exception:  # noqa: BLE001
+                        continue
+                    text = flow.transcript_text(status)
+                    summary = str(status.get("summary") or "").strip()
+                    if not text and not summary:
+                        continue
+                    try:
+                        created = float(row.get("created_at") or 0) / 1000.0
+                    except (TypeError, ValueError):
+                        created = 0.0
+                    store.add_note(
+                        text,
+                        title=str(row.get("title") or ""),
+                        duration=float(row.get("recorded_ms") or 0) / 1000.0,
+                        meeting_id=meeting_id,
+                        summary=summary,
+                        status="complete",
+                        speaker_map=json.dumps(flow.speaker_names(status)),
+                        turns=json.dumps(flow.parsed_turns(status)),
+                        created_at=created or None,
+                    )
+                    imported += 1
+                if sync_time and sync_time != watermark:
+                    cfg.set("notetaker.last_sync_time", sync_time)
+                    cfg.save()
+            except Exception:  # noqa: BLE001
+                imported = 0
+            GLib.idle_add(self._notes_synced, imported)
+
+        threading.Thread(target=work, name="notes-sync", daemon=True).start()
+
+    def _notes_synced(self, imported: int) -> bool:
+        self._notes_sync_busy = False
+        if imported:
+            self._refresh_notes()
+            self._toast(f"{imported} note{'s' if imported != 1 else ''} from your account")
+        return False
 
     def _build_note_view(self) -> Gtk.Widget:
         """The page a note opens on: its own surface, not a card in the list."""
@@ -2656,6 +2742,8 @@ class MainWindow(Adw.ApplicationWindow):
         # a blurred teaser strip of three stats. The card clips the strip, which
         # is what makes it read as a preview rather than as real data.
         insights = _box(Gtk.Orientation.VERTICAL, 16, "insights-card")
+        insights.add_css_class("insights-locked")
+        self.insights_card = insights
         # Natural height, not the whole column: the real card is content-sized.
         insights.set_valign(Gtk.Align.START)
         # The teaser strip is wider than the rail; the real card clips it.
@@ -2678,9 +2766,11 @@ class MainWindow(Adw.ApplicationWindow):
         copy = _box(Gtk.Orientation.VERTICAL, 0, "insights-copy")
         title = _label("Your Insights", "insights-title")
         title.set_halign(Gtk.Align.CENTER)
+        self.insights_title = title
         copy.append(title)
         sub = _label("Try dictation to unlock", "insights-sub")
         sub.set_halign(Gtk.Align.CENTER)
+        self.insights_sub = sub
         copy.append(sub)
         insights.append(copy)
 
@@ -2689,7 +2779,9 @@ class MainWindow(Adw.ApplicationWindow):
         preview_clip = _box(Gtk.Orientation.HORIZONTAL, 0, "insights-preview")
         preview_clip.set_size_request(-1, 28)
         preview_clip.set_overflow(Gtk.Overflow.HIDDEN)
+        self.insights_clip = preview_clip
         preview = _box(Gtk.Orientation.HORIZONTAL, 12)
+        self.insights_preview = preview
         preview.set_halign(Gtk.Align.START)
         preview.set_valign(Gtk.Align.START)
         self.home_words = self._teaser_stat("134", "total words")
@@ -2972,9 +3064,10 @@ class MainWindow(Adw.ApplicationWindow):
                 streak = history_mod.History().streak()
             except Exception:
                 streak = 0
-        # The teaser strip carries the same three numbers the real card teases:
-        # total words, average wpm and day streak. `count` stays in scope for
-        # the usage panel below.
+        # The strip carries three numbers: total words, average wpm and day
+        # streak. With any dictation behind it they are real, so the card stops
+        # pretending to be a locked preview and drops the "unlock" line.
+        self._set_insights_locked(count <= 0)
         self.home_words.get_first_child().set_text(f"{words:,}")
         self.home_count.get_first_child().set_text(f"{pace:,}" if pace else "—")
         self.home_pace.get_first_child().set_text(f"{streak:,}")
@@ -2990,6 +3083,26 @@ class MainWindow(Adw.ApplicationWindow):
         first = name.split()[0] if name.split() else ""
         self.greeting.set_text(f"Welcome, {first}" if first else "Welcome")
         self._refresh_account()
+
+    def _set_insights_locked(self, locked: bool) -> None:
+        """Locked is a clipped, blurred strip; unlocked is the same three stats
+        stacked and readable, so nothing is cut off at the card's edge."""
+        if locked:
+            self.insights_card.add_css_class("insights-locked")
+            self.insights_clip.set_size_request(-1, 28)
+            self.insights_clip.set_overflow(Gtk.Overflow.HIDDEN)
+            self.insights_preview.set_orientation(Gtk.Orientation.HORIZONTAL)
+            self.insights_preview.set_spacing(12)
+        else:
+            self.insights_card.remove_css_class("insights-locked")
+            self.insights_clip.set_size_request(-1, -1)
+            self.insights_clip.set_overflow(Gtk.Overflow.VISIBLE)
+            self.insights_preview.set_orientation(Gtk.Orientation.VERTICAL)
+            self.insights_preview.set_spacing(6)
+        # The locked card is centred copy over a clipped strip. Once the stats
+        # are real they read better as a left-handed column under the icon.
+        self.insights_title.set_halign(Gtk.Align.CENTER if locked else Gtk.Align.START)
+        self.insights_sub.set_visible(locked)
 
     def _refresh_promo(self) -> None:
         server = self._server_stats()
@@ -3118,6 +3231,10 @@ class MainWindow(Adw.ApplicationWindow):
             count = int(stats.get("count") or 0)
             seconds = float(stats.get("seconds") or 0)
             pace = int(round(words / (seconds / 60.0))) if seconds > 5 else 0
+            try:
+                streak = store.streak()
+            except Exception:
+                streak = 0
 
         self.insight_pace.get_first_child().set_text(f"{pace:,}" if pace else "—")
         self.insight_count.get_first_child().set_text(f"{count:,}")
@@ -3136,7 +3253,12 @@ class MainWindow(Adw.ApplicationWindow):
                 if isinstance(item, dict) and int(item.get("dictation_count") or 0) > 0
             ]
 
-        total = sum(n for _name, n in apps)
+        # The categories the account reports are exhaustive; the local rows are
+        # a top-five cut, so the honest total there is every dictation.
+        if isinstance(usage_categories, list) and usage_categories:
+            total = sum(n for _name, n in apps)
+        else:
+            total = max(sum(n for _name, n in apps), count)
         self.usage_total.set_text(f"TOTAL DICTATIONS  |  {total:,}")
 
         if apps:

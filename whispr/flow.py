@@ -579,17 +579,45 @@ def create_meeting(
         "import_source": None,
         "capture_platform": "desktop",
     }
+    data = sync_meetings([row])
+    acked = data.get("acked")
+    if isinstance(acked, list) and acked and meeting_id not in acked:
+        raise FlowError("the server did not accept the meeting")
+    return meeting_id
+
+
+def sync_meetings(
+    meetings: list[dict[str, Any]] | None = None,
+    last_sync_time: str = "0",
+) -> dict[str, Any]:
+    """One round of their meetings sync: push rows, take the account's back.
+
+    This is the only door in and out of the account's Notetaker, and it works
+    both ways: the body carries the rows this client changed since the
+    watermark, and the response carries ``acked`` (our rows the server has) plus
+    ``pull`` (the account's rows this client has not seen). A client that only
+    pushes therefore records notes nobody else can see and never sees a note
+    recorded on the phone, the web hub or the Windows app.
+    """
     body = {
-        "meetings": [row],
-        "last_sync_time": "0",
+        "meetings": meetings or [],
+        "last_sync_time": str(last_sync_time),
         "hard_refresh": False,
         "supports_refined_stamp_fetch": True,
     }
     data = _request("POST", "/api/v1/meetings/sync", body, timeout=30)
-    acked = data.get("acked") if isinstance(data, dict) else None
-    if isinstance(acked, list) and acked and meeting_id not in acked:
-        raise FlowError("the server did not accept the meeting")
-    return meeting_id
+    return data if isinstance(data, dict) else {}
+
+
+def pull_meetings(last_sync_time: str = "0") -> tuple[list[dict[str, Any]], str]:
+    """Everything the account has that this client has not synced yet.
+
+    Returns the rows plus the new watermark to send next time.
+    """
+    data = sync_meetings([], last_sync_time=last_sync_time)
+    pull = data.get("pull")
+    rows = [row for row in pull if isinstance(row, dict)] if isinstance(pull, list) else []
+    return rows, str(data.get("sync_time") or last_sync_time)
 
 
 def _ogg(wav: bytes) -> bytes:

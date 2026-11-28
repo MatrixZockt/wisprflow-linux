@@ -262,12 +262,13 @@ class History:
         status: str = "",
         speaker_map: str = "{}",
         turns: str = "[]",
+        created_at: float | None = None,
     ) -> int:
         cursor = self._conn.execute(
             "INSERT INTO notes (created_at, title, text, duration, meeting_id, summary,"
             " status, speaker_map, turns) VALUES (?,?,?,?,?,?,?,?,?)",
             (
-                time.time(),
+                float(created_at) if created_at else time.time(),
                 title,
                 text,
                 float(duration),
@@ -302,8 +303,10 @@ class History:
         self._conn.commit()
 
     def recent_notes(self, limit: int = 40) -> list[Note]:
+        # By the time the note was recorded, not by insert order: notes synced
+        # down from the account arrive in whatever order the server sends them.
         rows = self._conn.execute(
-            "SELECT * FROM notes ORDER BY id DESC LIMIT ?", (int(limit),)
+            "SELECT * FROM notes ORDER BY created_at DESC, id DESC LIMIT ?", (int(limit),)
         ).fetchall()
         return [
             Note(
@@ -320,6 +323,13 @@ class History:
             )
             for row in rows
         ]
+
+    def delete_note_by_meeting(self, meeting_id: str) -> None:
+        """Drop the local copy of a meeting the account has deleted."""
+        if not meeting_id:
+            return
+        self._conn.execute("DELETE FROM notes WHERE meeting_id = ?", (meeting_id,))
+        self._conn.commit()
 
     def delete_note(self, note_id: int) -> None:
         self._conn.execute("DELETE FROM notes WHERE id = ?", (int(note_id),))
