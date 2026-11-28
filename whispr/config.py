@@ -129,6 +129,11 @@ DEFAULTS: dict[str, Any] = {
     },
     # Spoken shortcuts: say the key and Whisper expands the value.
     "snippets": {},
+    # Words and snippets added on this machine that the account has not
+    # accepted yet. Kept apart from `format.dictionary` / `snippets` — those are
+    # what dictation reads — so a successful sync can clear the local copy
+    # without having to guess which entries were ever accepted server-side.
+    "local": {"dictionary": [], "snippets": {}, "adopted": False},
 }
 
 

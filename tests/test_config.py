@@ -47,3 +47,37 @@ def test_set_dotted_creates_sections():
     cfg = config.Config()
     cfg.set("stt.language", "de")
     assert cfg.get("stt.language") == "de"
+
+
+def test_sync_keeps_words_the_account_does_not_know():
+    """A rejected session must not cost the user the words added meanwhile."""
+    from whispr import settings_cmds
+
+    words, snippets, local_words, local_snippets = settings_cmds.merge_dictionary(
+        account_words=["Hyprland"],
+        account_snippets={},
+        local_words=["Hyprland", "PipeWire"],
+        local_snippets={"my email": "me@example.com"},
+    )
+
+    assert words == ["Hyprland", "PipeWire"]
+    # The account answered for Hyprland, so the local copy of it is done.
+    assert local_words == ["PipeWire"]
+    assert snippets == {"my email": "me@example.com"}
+    assert local_snippets == {"my email": "me@example.com"}
+
+
+def test_sync_drops_the_local_copy_once_the_account_has_it():
+    from whispr import settings_cmds
+
+    words, snippets, local_words, local_snippets = settings_cmds.merge_dictionary(
+        account_words=[],
+        account_snippets={"my email": "me@example.com"},
+        local_words=[],
+        local_snippets={"my email": "me@example.com", "my address": "1 Main St"},
+    )
+
+    assert words == []
+    assert snippets == {"my email": "me@example.com", "my address": "1 Main St"}
+    assert local_words == []
+    assert local_snippets == {"my address": "1 Main St"}

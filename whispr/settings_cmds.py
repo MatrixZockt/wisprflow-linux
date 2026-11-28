@@ -71,3 +71,50 @@ def snippet_remove(cfg: config.Config, phrase: str) -> dict[str, Any]:
     cfg.save()
     _reload_if_running()
     return current
+
+
+def merge_dictionary(
+    account_words: list[str],
+    account_snippets: dict[str, str],
+    local_words: list[str],
+    local_snippets: dict[str, str],
+) -> tuple[list[str], dict[str, str], list[str], dict[str, str]]:
+    """Combine what the account knows with what was added only on this machine.
+
+    Dictation formats locally, so `format.dictionary` and `snippets` in the
+    config are what actually change the text (see `textfmt.apply_user_rules`).
+    They are the union of both sides: everything the account answers with, plus
+    additions it has not accepted — which is the whole point of keeping a local
+    copy, because a rejected session would otherwise look like an empty
+    dictionary and the next successful sync would write that emptiness over the
+    user's own words and phrases.
+
+    Anything the account now carries is dropped from the local side so the
+    account stays the source of truth for it. Returns the two lists to write
+    plus the pruned local record.
+    """
+    known_words = {word.strip().lower() for word in account_words if str(word).strip()}
+    known_snippets = {key.strip().lower() for key in account_snippets if str(key).strip()}
+    kept_words = [
+        word
+        for word in (str(w).strip() for w in local_words)
+        if word and word.lower() not in known_words
+    ]
+    kept_snippets = {
+        str(key).strip(): str(value)
+        for key, value in local_snippets.items()
+        if str(key).strip() and str(key).strip().lower() not in known_snippets
+    }
+
+    words = [str(word).strip() for word in account_words if str(word).strip()]
+    seen = {word.lower() for word in words}
+    for word in kept_words:
+        if word.lower() not in seen:
+            seen.add(word.lower())
+            words.append(word)
+
+    merged = {str(k).strip(): str(v) for k, v in account_snippets.items() if str(k).strip()}
+    for key, value in kept_snippets.items():
+        if key.lower() not in {k.lower() for k in merged}:
+            merged[key] = value
+    return words, merged, kept_words, kept_snippets

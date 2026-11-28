@@ -33,6 +33,31 @@ def log(message: str) -> None:
         print(line, file=sys.stderr, flush=True)
 
 
+def text_for_insert(transcript, cfg, previous: str = "", app: str = "") -> str:
+    """The exact text that will be typed for one dictation.
+
+    A dictation answered by the service comes back already formatted, and
+    re-cleaning it locally is what made earlier builds read worse than Windows.
+    Snippets and the dictionary are different: they only exist on this machine,
+    so they are applied on top of the service's text too.
+    """
+    backend = str(getattr(transcript, "backend", "") or "")
+    served = backend.startswith("wispr")
+    text = str(getattr(transcript, "text", "") or "").strip()
+    if served:
+        text = textfmt.apply_user_rules(text, cfg)
+    else:
+        text = textfmt.clean(text, cfg, previous=previous, app=app)
+        if bool(cfg.get("format.llm_enabled", False)) and text:
+            polished = textfmt.polish(text, cfg, app=app)
+            if polished:
+                text = textfmt.clean(polished, cfg, previous=previous, app=app)
+    # Never paste last dictation's words again: their formatter echoes
+    # whatever previous transcript it was given.
+    text = textfmt.drop_echo(text, previous)
+    return textfmt.finish(text, cfg, app=app, styled_by_service=served)
+
+
 # --------------------------------------------------------------------------- #
 # Overlay process
 # --------------------------------------------------------------------------- #
@@ -469,25 +494,7 @@ class Daemon:
             return
 
         raw = (transcript.raw or transcript.text).strip()
-        if transcript.backend.startswith("wispr"):
-            # Their formatter already returned the final text; re-cleaning it
-            # locally is what made earlier builds read worse than Windows.
-            text = transcript.text.strip()
-        else:
-            text = textfmt.clean(transcript.text.strip(), self.cfg, previous=self.last_text, app=app)
-            if bool(self.cfg.get("format.llm_enabled", False)) and text:
-                polished = textfmt.polish(text, self.cfg, app=app)
-                if polished:
-                    text = textfmt.clean(polished, self.cfg, previous=self.last_text, app=app)
-        # Never paste last dictation's words again: their formatter echoes
-        # whatever previous transcript it was given.
-        text = textfmt.drop_echo(text, self.last_text)
-        text = textfmt.finish(
-            text,
-            self.cfg,
-            app=app,
-            styled_by_service=transcript.backend.startswith("wispr"),
-        )
+        text = text_for_insert(transcript, self.cfg, previous=self.last_text, app=app)
 
         if not text.strip():
             self._set_state("idle")

@@ -104,3 +104,40 @@ def test_drop_echo_keeps_unrelated_text():
 def test_drop_echo_never_returns_nothing_from_a_pure_echo():
     previous = "Send the invoice to accounting before Friday."
     assert textfmt.drop_echo(previous, previous) == previous
+
+
+def test_user_rules_apply_without_the_local_cleaner():
+    """The account's formatter never sees this machine's snippets or words."""
+    c = cfg(
+        snippets={"my calendar link": "https://cal.com/me"},
+        format={"dictionary": ["Hyprland"]},
+    )
+    out = textfmt.apply_user_rules("Send my calendar link, I use hyprland daily", c)
+    assert "https://cal.com/me" in out
+    assert "Hyprland" in out
+    # Only the user's own rules: no filler stripping, no full stop added.
+    assert out.startswith("Send ")
+    assert not out.endswith(".")
+
+
+def test_service_text_still_expands_snippets():
+    """A dictation answered by the service used to skip both rules entirely."""
+    from whispr import daemon
+
+    class Transcript:
+        backend = "wispr-flow"
+        text = "here is my email for you"
+
+    out = daemon.text_for_insert(Transcript(), cfg(snippets={"my email": "ada@example.com"}))
+    assert "ada@example.com" in out
+
+
+def test_service_text_keeps_its_own_formatting():
+    from whispr import daemon
+
+    class Transcript:
+        backend = "wispr-flow"
+        text = "Hello there, this is fine."
+
+    out = daemon.text_for_insert(Transcript(), cfg())
+    assert out.strip() == "Hello there, this is fine."

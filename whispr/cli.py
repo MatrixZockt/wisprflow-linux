@@ -37,6 +37,7 @@ def _daemon_call(command: str, **kwargs):
         return None
 
 
+
 def _human_seconds(seconds: float) -> str:
     if seconds < 1:
         return f"{seconds * 1000:.0f} ms"

@@ -124,6 +124,20 @@ def clean(
     return _restore(text.strip(), protected)
 
 
+def apply_user_rules(text: str, cfg: config.Config) -> str:
+    """Apply the two rules only this machine knows about.
+
+    The account's formatter never sees this installation's snippets or its copy
+    of the dictionary, so when a dictation is answered by the service these two
+    passes have to run here: without them a snippet did nothing and a
+    dictionary word was left in whatever casing the model chose.
+    """
+    if not text:
+        return ""
+    text = apply_snippets(text, cfg.section("snippets"))
+    return apply_dictionary(text, cfg.get("format.dictionary") or [])
+
+
 def apply_snippets(text: str, snippets: dict) -> str:
     """Expand spoken shortcuts: "my email" -> the saved text."""
     for key, value in (snippets or {}).items():

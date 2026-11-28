@@ -44,6 +44,7 @@ from whispr import (  # noqa: E402
     flow,
     history as history_mod,
     ipc,
+    settings_cmds,
     shortcut as shortcut_mod,
     stt,
     textfmt,
@@ -464,6 +465,56 @@ switch > slider { background-color: #FFFFFF; border-radius: 999px; }
 }
 .hist-row:hover { background-color: #F5F4F0; }
 .hist-text { font-size: 14px; color: #262624; }
+
+/* A note row is the whole row as a button, so clicking the title opens it. */
+.note-row {
+    background: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 10px;
+    padding: 0;
+}
+.note-row:hover { background-color: #F5F4F0; }
+.note-row:active { background-color: #EFEDE7; }
+.note-heading {
+    font-size: 19px;
+    font-weight: 650;
+    letter-spacing: -0.2px;
+    color: #1A1A1A;
+}
+.note-back {
+    background: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    min-height: 22px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #6A6A69;
+}
+.note-back:hover { color: #1A1A1A; }
+.nt-tabs {
+    background-color: #EFEDE7;
+    border-radius: 10px;
+    padding: 3px;
+}
+.nt-tab {
+    background: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 8px;
+    min-height: 26px;
+    padding: 3px 13px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #6A6A69;
+}
+.nt-tab:hover { color: #1A1A1A; }
+.nt-tab.active { background-color: #FCFCFB; color: #1A1A1A; }
+.nt-pages { margin-top: 2px; }
 .hist-meta { font-size: 12px; color: #8C8B86; }
 .hist-time { font-size: 13px; color: #6A6A69; }
 
@@ -746,6 +797,15 @@ window.dark .dot { background-color: #7FC7C4; }
 window.dark .dot.live { background-color: #FF6F61; }
 window.dark .dot.busy { background-color: #E0A34A; }
 window.dark .hist-row:hover { background-color: rgba(255, 255, 255, 0.05); }
+window.dark .note-row:hover { background-color: rgba(255, 255, 255, 0.05); }
+window.dark .note-row:active { background-color: rgba(255, 255, 255, 0.09); }
+window.dark .note-heading { color: #F1EFEA; }
+window.dark .note-back { color: #A5A39C; }
+window.dark .note-back:hover { color: #F1EFEA; }
+window.dark .nt-tabs { background-color: #2A2A27; }
+window.dark .nt-tab { color: #A5A39C; }
+window.dark .nt-tab:hover { color: #F1EFEA; }
+window.dark .nt-tab.active { background-color: #3A3A36; color: #F1EFEA; }
 window.dark .scratchpad text { color: #EDEBE6; }
 window.dark .mini-avatar { background-color: #3A3833; border-color: #2A2A27; }
 window.dark .auth-canvas { background-color: #171715; }
@@ -1005,6 +1065,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._server_loading = False
         self._dictionary_items: list[dict] = []
         self._snippet_items: list[dict] = []
+        self._seed_local_items()
         self._dict_dirty = False
         self._transform_options: list[dict] = []
         self._transform_suggestions: list[dict] = []
@@ -1629,12 +1690,22 @@ class MainWindow(Adw.ApplicationWindow):
     # -- notetaker ---------------------------------------------------------- #
 
     def _build_notetaker(self) -> Gtk.Widget:
-        scroller, body, _header = self._page(
+        """The hub, laid out the way Flow's Notetaker tab is: a recorder, the next
+        meetings, then your notes as a list you open a note from.
+
+        """
+        scroller, body, header = self._page(
             "Notetaker",
             "Record a meeting or a thought. Wispr Flow transcribes, refines and summarizes it.",
         )
+        new_note = Gtk.Button(label="New note")
+        new_note.add_css_class("btn-dark")
+        new_note.set_valign(Gtk.Align.CENTER)
+        new_note.set_tooltip_text("Start a note for an unscheduled meeting")
+        new_note.connect("clicked", lambda *_: self._toggle_note())
+        header.append(new_note)
 
-        recorder = _box(Gtk.Orientation.VERTICAL, 14, "tile")
+        recorder = _box(Gtk.Orientation.VERTICAL, 10, "tile")
         state = _box(Gtk.Orientation.HORIZONTAL, 10)
         self.note_dot = _dot()
         self.note_dot.set_size_request(8, 8)
@@ -1644,27 +1715,28 @@ class MainWindow(Adw.ApplicationWindow):
         state.append(self.note_dot)
         state.append(self.note_title)
         state.append(self.note_timer)
-        recorder.append(state)
 
         self.note_level = Gtk.LevelBar()
         self.note_level.set_min_value(0.0)
         self.note_level.set_max_value(1.0)
         self.note_level.set_value(0.0)
         self.note_level.set_mode(Gtk.LevelBarMode.CONTINUOUS)
-        self.note_level.set_size_request(220, 8)
-        self.note_level.set_halign(Gtk.Align.START)
+        self.note_level.set_size_request(140, 6)
+        self.note_level.set_valign(Gtk.Align.CENTER)
         self.note_level.set_visible(False)
-        recorder.append(self.note_level)
+        state.append(self.note_level)
+
+        self.note_button = Gtk.Button(label="Start a note")
+        self.note_button.add_css_class("btn-dark")
+        self.note_button.set_valign(Gtk.Align.CENTER)
+        self.note_button.connect("clicked", lambda *_: self._toggle_note())
+        state.append(self.note_button)
+        recorder.append(state)
 
         self.note_detect = _label("", "hist-meta", wrap=True)
         self.note_detect.set_visible(False)
         recorder.append(self.note_detect)
 
-        self.note_button = Gtk.Button(label="Start a note")
-        self.note_button.add_css_class("btn-dark")
-        self.note_button.set_halign(Gtk.Align.START)
-        self.note_button.connect("clicked", lambda *_: self._toggle_note())
-        recorder.append(self.note_button)
         hint = _label(
             "Audio is uploaded to your Wispr Flow account, where their meeting "
             "pipeline writes the speaker-labelled transcript and the summary.",
@@ -1674,6 +1746,36 @@ class MainWindow(Adw.ApplicationWindow):
         hint.set_max_width_chars(78)
         recorder.append(hint)
         body.append(recorder)
+
+        body.append(self._section("Upcoming"))
+        upcoming = _box(Gtk.Orientation.VERTICAL, 0, "panel")
+        empty_row = _box(Gtk.Orientation.HORIZONTAL, 12, "list-row")
+        empty_text = _box(Gtk.Orientation.VERTICAL, 3)
+        empty_text.set_hexpand(True)
+        empty_text.append(_label("No meetings found", "list-title"))
+        empty_text.append(
+            _label(
+                "Connect a calendar and Flow offers to record your scheduled "
+                "meetings, with the attendees already on the note.",
+                "hist-meta",
+                wrap=True,
+            )
+        )
+        empty_row.append(empty_text)
+        connect = Gtk.Button(label="Connect calendar")
+        connect.add_css_class("btn-soft")
+        connect.set_valign(Gtk.Align.CENTER)
+        connect.set_tooltip_text("Connecting a calendar happens on your Wispr Flow account")
+        connect.connect(
+            "clicked",
+            lambda *_: self._open_url(
+                "https://docs.wisprflow.ai/articles/"
+                "9247277218-the-notetaker-hub-your-meetings-in-one-place-beta"
+            ),
+        )
+        empty_row.append(connect)
+        upcoming.append(empty_row)
+        body.append(upcoming)
 
         body.append(self._section("Notes"))
         self.notes_box = _box(Gtk.Orientation.VERTICAL, 0, "panel")
@@ -1712,6 +1814,7 @@ class MainWindow(Adw.ApplicationWindow):
         return False
 
     def _refresh_notes(self) -> None:
+        """The notes list: one row per note, titled and dated the way Flow does."""
         if not hasattr(self, "notes_box"):
             return
         while (child := self.notes_box.get_first_child()) is not None:
@@ -1726,41 +1829,138 @@ class MainWindow(Adw.ApplicationWindow):
                 "hist-meta",
                 wrap=True,
             )
-            empty.set_margin_top(12)
-            empty.set_margin_bottom(12)
+            empty.set_margin_top(14)
+            empty.set_margin_bottom(14)
             empty.set_margin_start(12)
             self.notes_box.append(empty)
             return
         for index, note in enumerate(notes):
-            row = _box(Gtk.Orientation.HORIZONTAL, 12, "list-row")
+            row = Gtk.Button()
+            row.add_css_class("note-row")
+            inner = _box(Gtk.Orientation.HORIZONTAL, 12, "list-row")
             text = _box(Gtk.Orientation.VERTICAL, 3)
             text.set_hexpand(True)
-            text.append(_label(note.title or "Untitled note", "list-title"))
-            text.append(_label(f"{note.when} · {note.duration_label}", "hist-meta"))
-            if note.summary:
-                summary = _label(note.summary.strip(), "hist-text", wrap=True, lines=4)
-                summary.set_margin_top(6)
-                summary.set_max_width_chars(80)
-                text.append(summary)
-            preview = _label(note.text.strip(), "list-sub", wrap=True, lines=3)
-            preview.set_margin_top(4)
-            preview.set_max_width_chars(80)
-            text.append(preview)
-            if note.status and note.status != "complete":
-                text.append(_label(f"Wispr Flow: {note.status}", "hist-meta"))
-            row.append(text)
-            copy = _icon_button("edit-copy-symbolic", "Copy note")
-            combined = "\n\n".join(
-                part for part in (note.summary.strip(), note.text.strip()) if part
+            text.append(
+                _label(
+                    note.title or time.strftime("Note %b %-d, %H:%M", time.localtime(note.created_at)),
+                    "list-title",
+                    lines=1,
+                )
             )
-            copy.connect("clicked", lambda _b, value=combined: self._copy_text(value))
-            row.append(copy)
-            remove = _icon_button("user-trash-symbolic", "Delete note")
-            remove.connect("clicked", lambda _b, value=note.id: self._delete_note(value))
-            row.append(remove)
+            preview = (note.summary or note.text).strip()
+            if preview:
+                line = _label(preview, "list-sub", wrap=True, lines=2)
+                line.set_max_width_chars(86)
+                text.append(line)
+            inner.append(text)
+            meta = _label(f"{note.when} · {note.duration_label}", "hist-meta")
+            meta.set_valign(Gtk.Align.START)
+            inner.append(meta)
+            row.set_child(inner)
+            row.connect("clicked", lambda _b, value=note: self._open_note(value))
             self.notes_box.append(row)
             if index < len(notes) - 1:
                 self.notes_box.append(self._separator())
+
+    def _open_note(self, note: "history_mod.Note") -> None:
+        """One note, with its transcript and summary, the way the app opens a note."""
+        if not hasattr(self, "notes_box"):
+            return
+        while (child := self.notes_box.get_first_child()) is not None:
+            self.notes_box.remove(child)
+
+        head = _box(Gtk.Orientation.VERTICAL, 6, "list-row")
+        top = _box(Gtk.Orientation.HORIZONTAL, 4)
+        back = Gtk.Button(label="All notes")
+        back.add_css_class("note-back")
+        back.set_halign(Gtk.Align.START)
+        back.set_valign(Gtk.Align.CENTER)
+        back.connect("clicked", lambda *_: self._refresh_notes())
+        top.append(back)
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        top.append(spacer)
+        combined = "\n\n".join(
+            part for part in (note.summary.strip(), note.text.strip()) if part
+        )
+        copy = _icon_button("edit-copy-symbolic", "Copy note")
+        copy.connect("clicked", lambda _b, value=combined: self._copy_text(value))
+        top.append(copy)
+        remove = _icon_button("user-trash-symbolic", "Delete note")
+        remove.connect("clicked", lambda _b, value=note.id: self._delete_note(value))
+        top.append(remove)
+        head.append(top)
+        head.append(_label(note.title or "Untitled note", "note-heading"))
+        head.append(_label(f"{note.when} · {note.duration_label}", "hist-meta"))
+        self.notes_box.append(head)
+        self.notes_box.append(self._separator())
+
+        pages = Gtk.Stack()
+        pages.add_css_class("nt-pages")
+        pages.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        pages.set_transition_duration(120)
+        tabs = _box(Gtk.Orientation.HORIZONTAL, 2, "nt-tabs")
+        tabs.set_halign(Gtk.Align.START)
+
+        buttons: dict[str, Gtk.ToggleButton] = {}
+        entries = [
+            ("summary", "Summary", note.summary.strip()),
+            ("transcript", "Transcript", note.text.strip()),
+        ]
+        has_summary = bool(note.summary.strip())
+        for name, label, content in entries:
+            button = Gtk.ToggleButton(label=label)
+            button.add_css_class("nt-tab")
+            button.set_active(False)
+            pages.add_named(self._note_page(content, name), name)
+            tabs.append(button)
+            buttons[name] = button
+        for name, button in buttons.items():
+            button.connect("toggled", self._note_tab_changed, name, buttons, pages)
+        self.notes_box.append(tabs)
+        pages.set_visible_child_name("summary" if has_summary else "transcript")
+        pages.set_margin_top(4)
+        self.notes_box.append(pages)
+        pick = "summary" if has_summary else "transcript"
+        buttons[pick].set_active(True)
+
+    def _note_page(self, content: str, name: str) -> Gtk.Widget:
+        if not content:
+            body = _label(
+                "Nothing yet — Flow is still working on this note.",
+                "hist-meta",
+                wrap=True,
+            )
+            body.set_margin_top(12)
+            body.set_margin_bottom(12)
+            body.set_margin_start(12)
+            return body
+        label = _label(content, "hist-text", wrap=True)
+        label.set_margin_top(10)
+        label.set_margin_bottom(14)
+        label.set_margin_start(12)
+        label.set_margin_end(12)
+        label.set_max_width_chars(96)
+        label.set_selectable(True)
+        if name == "transcript":
+            label.set_xalign(0.0)
+        return label
+
+    @staticmethod
+    def _note_tab_changed(
+        button: Gtk.ToggleButton,
+        name: str,
+        buttons: dict,
+        pages: Gtk.Stack,
+    ) -> None:
+        """Two tabs that behave like a segmented control, not two checkboxes."""
+        if button.get_active():
+            for other, other_button in buttons.items():
+                if other != name:
+                    other_button.set_active(False)
+            pages.set_visible_child_name(name)
+        elif not any(b.get_active() for b in buttons.values()):
+            button.set_active(True)
 
     def _toggle_note(self) -> None:
         if self._note_recorder is not None:
@@ -2700,11 +2900,11 @@ class MainWindow(Adw.ApplicationWindow):
         row = _box(Gtk.Orientation.HORIZONTAL, 12, "list-row")
         text = _box(Gtk.Orientation.VERTICAL, 3)
         text.set_hexpand(True)
-        text.append(_label("Your Flow dictionary is unreachable", "list-title", wrap=True))
+        text.append(_label("Flow dictionary is offline right now", "list-title", wrap=True))
         text.append(
             _label(
-                "Words added here still work on this machine and sync next time "
-                "the account answers.",
+                "Words and snippets you add still work on this machine, and sync "
+                "when the account answers.",
                 "hist-meta",
                 wrap=True,
             )
@@ -2727,16 +2927,21 @@ class MainWindow(Adw.ApplicationWindow):
         return note
 
     def _sync_local_dictionary(self) -> None:
-        """Copy the account dictionary into the config the formatter reads.
+        """Copy the dictionary into the config the formatter reads.
 
         Dictation formats locally (`textfmt.clean`), so a word only changes what
-        gets typed once it lives here too; snippets expand the same way, which
-        is why a snippet added in the Hub used to do nothing at all.
+        gets typed once it lives here too; snippets expand the same way.
+
+        Two sets are involved: what the account knows, and what was added here
+        and never accepted. The second one is recorded separately because the
+        account cannot be trusted to still have it — without that record the
+        first successful refresh wrote an empty list over every word and
+        snippet this machine had added while the session was rejected.
         """
-        words: list[str] = []
-        snippets: dict[str, str] = {}
+        account_words: list[str] = []
+        account_snippets: dict[str, str] = {}
         for item in self._dictionary_items:
-            if item.get("is_deleted"):
+            if item.get("is_deleted") or item.get("local"):
                 continue
             word = str(item.get("word") or "").strip()
             if not word:
@@ -2744,25 +2949,128 @@ class MainWindow(Adw.ApplicationWindow):
             replacement = str(item.get("replacement") or "").strip()
             if item.get("is_snippet"):
                 if replacement:
-                    snippets[word] = replacement
+                    account_snippets[word] = replacement
             else:
-                words.append(word)
+                account_words.append(word)
         try:
             cfg = config.Config.load()
-            current = [str(w) for w in (cfg.get("format.dictionary") or [])]
+            # Level-triggered on purpose: the config is the record of what this
+            # machine has, so it is re-read on every sync. A one-shot "adopted"
+            # flag lost every word and snippet the first time a sync ever saw an
+            # empty config (a fresh or partly written file).
+            local_words, local_snippets = self._adopt_local_items(cfg)
+
+            words, snippets, local_words, local_snippets = settings_cmds.merge_dictionary(
+                account_words, account_snippets, local_words, local_snippets
+            )
+
+            current_words = [str(w) for w in (cfg.get("format.dictionary") or [])]
             current_snippets = {
                 str(k): str(v) for k, v in (cfg.section("snippets") or {}).items()
             }
-            if current == words and current_snippets == snippets:
+            if (
+                current_words == words
+                and current_snippets == snippets
+                and local_words == self._local_words(cfg)
+                and local_snippets == self._local_snippets(cfg)
+            ):
                 return
             cfg.set("format.dictionary", words)
             cfg.set("snippets", snippets)
+            cfg.set("local.dictionary", local_words)
+            cfg.set("local.snippets", local_snippets)
             cfg.save()
             # The daemon caches its config; without a reload a word added in the
             # Hub would not change a dictation until the next restart.
             threading.Thread(target=self._reload_daemon, daemon=True).start()
         except Exception:
             pass
+
+    @classmethod
+    def _adopt_local_items(
+        cls, cfg: "config.Config"
+    ) -> tuple[list[str], dict[str, str]]:
+        """Union what this machine has in the formatter's config with `local`.
+
+        `format.dictionary` and `[snippets]` are what dictation actually reads,
+        so they are the source of truth for anything the account never accepted.
+        Re-running this is idempotent; deletion prunes both records together, so
+        nothing comes back from the dead.
+        """
+        words = cls._local_words(cfg)
+        snippets = cls._local_snippets(cfg)
+        for word in cfg.get("format.dictionary") or []:
+            word = str(word).strip()
+            if word and word.lower() not in {w.lower() for w in words}:
+                words.append(word)
+        section = cfg.section("snippets") or {}
+        if isinstance(section, dict):
+            for key, value in section.items():
+                key = str(key).strip()
+                if key and not any(k.lower() == key.lower() for k in snippets):
+                    snippets[key] = str(value)
+        return words, snippets
+
+    @staticmethod
+    def _local_words(cfg: "config.Config") -> list[str]:
+        return [
+            str(word).strip()
+            for word in (cfg.get("local.dictionary") or [])
+            if str(word).strip()
+        ]
+
+    @staticmethod
+    def _local_snippets(cfg: "config.Config") -> dict[str, str]:
+        value = cfg.get("local.snippets") or {}
+        if not isinstance(value, dict):
+            return {}
+        return {
+            str(key).strip(): str(expands)
+            for key, expands in value.items()
+            if str(key).strip()
+        }
+
+    def _seed_local_items(self) -> None:
+        """Show the words and snippets this machine added, after a restart.
+
+        The config is the only record of an addition the account never
+        accepted, so the list has to be filled from it again at startup —
+        otherwise the page looked empty until a sync happened to fail.
+        """
+        try:
+            cfg = config.Config.load()
+            words, snippets = self._adopt_local_items(cfg)
+            if (
+                words != self._local_words(cfg)
+                or snippets != self._local_snippets(cfg)
+            ):
+                cfg.set("local.dictionary", words)
+                cfg.set("local.snippets", snippets)
+                cfg.save()
+        except Exception:
+            return
+        for word in words:
+            self._dictionary_items.append(
+                {
+                    "id": "",
+                    "word": word,
+                    "replacement": "",
+                    "is_snippet": False,
+                    "is_deleted": False,
+                    "local": True,
+                }
+            )
+        for key, expands in snippets.items():
+            self._dictionary_items.append(
+                {
+                    "id": "",
+                    "word": key,
+                    "replacement": expands,
+                    "is_snippet": True,
+                    "is_deleted": False,
+                    "local": True,
+                }
+            )
 
     def _remember_word(self, word: str, replacement: str | None, snippet: bool) -> None:
         """Make a word work immediately, before the account round-trip.
@@ -2779,11 +3087,18 @@ class MainWindow(Adw.ApplicationWindow):
                 }
                 phrases[word] = replacement or ""
                 cfg.set("snippets", phrases)
+                local = self._local_snippets(cfg)
+                local[word] = replacement or ""
+                cfg.set("local.snippets", local)
             else:
                 words = [str(w) for w in (cfg.get("format.dictionary") or [])]
                 if word.lower() not in {w.strip().lower() for w in words}:
                     words.append(word)
                     cfg.set("format.dictionary", words)
+                    local_words = self._local_words(cfg)
+                    if word.lower() not in {w.lower() for w in local_words}:
+                        local_words.append(word)
+                        cfg.set("local.dictionary", local_words)
             cfg.save()
             threading.Thread(target=self._reload_daemon, daemon=True).start()
         except Exception:
@@ -2815,6 +3130,9 @@ class MainWindow(Adw.ApplicationWindow):
                 }
                 phrases.pop(text, None)
                 cfg.set("snippets", phrases)
+                local = self._local_snippets(cfg)
+                local.pop(text, None)
+                cfg.set("local.snippets", local)
             else:
                 words = [
                     str(w)
@@ -2822,6 +3140,14 @@ class MainWindow(Adw.ApplicationWindow):
                     if str(w).strip().lower() != text.strip().lower()
                 ]
                 cfg.set("format.dictionary", words)
+                cfg.set(
+                    "local.dictionary",
+                    [
+                        w
+                        for w in self._local_words(cfg)
+                        if w.lower() != text.strip().lower()
+                    ],
+                )
             cfg.save()
             threading.Thread(target=self._reload_daemon, daemon=True).start()
         except Exception:
