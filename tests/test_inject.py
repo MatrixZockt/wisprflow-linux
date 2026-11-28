@@ -272,3 +272,69 @@ def test_inject_reports_the_backend_that_pressed_the_chord(monkeypatch):
     monkeypatch.setattr(inject, "_paste_via_clipboard", lambda *a: "wtype")
 
     assert inject.inject("hello", config.Config()) == "paste/wtype"
+
+
+def test_cosmic_terminal_is_recognised_without_the_compositor():
+    # COSMIC cannot name the focused window, but if the name does arrive (config
+    # or cosmic-ext-window-helper) the terminal chord must be the one sent.
+    assert inject.is_terminal("com.system76.CosmicTerm") is True
+    assert inject.is_terminal("cosmic-term") is True
+    assert inject.is_terminal("org.gnome.Console") is True
+    assert inject.is_terminal("com.system76.CosmicFiles") is False
+
+
+def test_a_declared_terminal_class_counts_as_one():
+    # The documented escape hatch for desktops with no window naming at all.
+    assert inject.is_terminal("my-own-term") is False
+    assert inject.is_terminal("my-own-term", ["my-own-term"]) is True
+    assert inject.is_terminal("My-Own-Term", ["my-own-term"]) is True
+    assert inject.is_terminal("my-own-term", []) is False
+
+
+def test_paste_uses_the_terminal_shortcut_for_a_declared_class(monkeypatch):
+    sent = []
+    monkeypatch.setattr(inject, "clipboard_write", lambda text: True)
+    monkeypatch.setattr(inject, "clipboard_read", lambda: "hello")
+    monkeypatch.setattr(inject, "_send_shortcut", lambda shortcut: sent.append(shortcut) or "ydotool")
+
+    cfg = config.Config(
+        {"inject": {"restore_clipboard": False, "terminal_classes": ["my-own-term"]}}
+    )
+    assert inject._paste_via_clipboard("hello", cfg, "my-own-term") == "ydotool (ctrl+shift+v)"
+    assert sent == ["ctrl+shift+v"]
+
+
+def test_paste_uses_the_gui_shortcut_for_an_unknown_class(monkeypatch):
+    sent = []
+    monkeypatch.setattr(inject, "clipboard_write", lambda text: True)
+    monkeypatch.setattr(inject, "clipboard_read", lambda: "hello")
+    monkeypatch.setattr(inject, "_send_shortcut", lambda shortcut: sent.append(shortcut) or "ydotool")
+
+    cfg = config.Config({"inject": {"restore_clipboard": False}})
+    inject._paste_via_clipboard("hello", cfg, "com.anthropic.Claude")
+    assert sent == ["ctrl+v"]
+
+
+def test_cosmic_window_helper_is_asked_when_nothing_else_answers(monkeypatch):
+    state = (
+        b'[{"app_id": "firefox", "is_active": false},'
+        b' {"app_id": "com.system76.CosmicTerm", "is_active": true}]'
+    )
+
+    def fake_run(cmd, **_kwargs):
+        assert cmd[:2] == ["cosmic-ext-window-helper", "state"]
+        return subprocess.CompletedProcess(cmd, 0, state, b"")
+
+    monkeypatch.delenv("HYPRLAND_INSTANCE_SIGNATURE", raising=False)
+    monkeypatch.delenv("SWAYSOCK", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setattr(inject, "_run", fake_run)
+    # Only the COSMIC helper is installed, as on a machine without kdotool.
+    monkeypatch.setattr(
+        inject.shutil,
+        "which",
+        lambda name: "/usr/bin/cosmic-ext-window-helper" if name == "cosmic-ext-window-helper" else None,
+    )
+
+    assert inject.active_window_class() == "com.system76.CosmicTerm"

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import audio, config, doctor, history as history_mod, inject, ipc, stt, textfmt
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 BANNER = f"whispr {VERSION}"
 ROOT = Path(__file__).resolve().parent.parent
 

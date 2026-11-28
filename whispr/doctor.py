@@ -143,6 +143,41 @@ def collect(cfg: config.Config | None = None) -> list[Check]:
                 )
             )
 
+    # Focused window ------------------------------------------------------- #
+    # This is what decides between ctrl+v and ctrl+shift+v, and it is the one
+    # piece of information some compositors (COSMIC) will not give out.
+    try:
+        focused = inject.active_window_class()
+    except Exception:  # noqa: BLE001
+        focused = ""
+    extra = cfg.get("inject.terminal_classes", []) or []
+    if focused:
+        terminal = inject.is_terminal(focused, extra if isinstance(extra, (list, tuple)) else [])
+        checks.append(
+            Check(
+                OK,
+                "Focused window",
+                f"{focused} → "
+                + (
+                    str(cfg.get("inject.terminal_paste_shortcut", "ctrl+shift+v"))
+                    + " (terminal)"
+                    if terminal
+                    else str(cfg.get("inject.paste_shortcut", "ctrl+v"))
+                ),
+            )
+        )
+    else:
+        checks.append(
+            Check(
+                WARN,
+                "Focused window",
+                "this desktop does not name the focused app",
+                "Without it a terminal gets ctrl+v, which a shell reads as a literal "
+                "'v'. Add it to inject.terminal_classes (e.g. [\"cosmic-term\"]), or "
+                "install cosmic-ext-window-helper so whispr can ask COSMIC.",
+            )
+        )
+
     # Overlay -------------------------------------------------------------- #
     try:
         from .daemon import _gtk_python

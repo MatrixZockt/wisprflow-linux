@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import threading
 import time
+from typing import Iterable
 
 from . import config
 
@@ -61,6 +62,22 @@ TERMINALS = {
     "io.elementary.terminal",
     "hyper",
     "tabby",
+    # COSMIC's terminal (iced/alacritty) and the other names that were missing.
+    "cosmic-term",
+    "cosmicterm",
+    "com.system76.cosmicterm",
+    "gnome-console",
+    "rio",
+    "contour",
+    "extraterm",
+    "zutty",
+    "cool-retro-term",
+    "termite",
+    "pantheon-terminal",
+    "deepin-terminal",
+    "yakuake",
+    "guake",
+    "tilda",
 }
 
 
@@ -179,6 +196,18 @@ def active_window_class() -> str:
                 return name
         except Exception:
             pass
+    # COSMIC implements neither the wlr foreign-toplevel manager nor AT-SPI in
+    # its terminal, so it answers through this helper when the user installed
+    # it (cosmic-ext-window-helper state -> JSON with app_id and is_active).
+    if shutil.which("cosmic-ext-window-helper"):
+        try:
+            result = _run(["cosmic-ext-window-helper", "state"], timeout=2)
+            windows = json.loads(result.stdout.decode("utf-8", "replace") or "[]")
+            for window in windows if isinstance(windows, list) else []:
+                if isinstance(window, dict) and window.get("is_active"):
+                    return str(window.get("app_id") or window.get("title") or "")
+        except Exception:
+            pass
     return ""
 
 
@@ -192,17 +221,23 @@ def _sway_focused(node: dict) -> dict | None:
     return None
 
 
-def is_terminal(window_class: str) -> bool:
+def is_terminal(window_class: str, extra: Iterable[str] = ()) -> bool:
     """True for a terminal, whose paste chord is ctrl+shift+v.
 
     Ctrl+V is not paste in a terminal: bash's readline reads it as
     quoted-insert and prints the *next* key literally, so a dictation pasted
     into an unrecognised terminal leaves a single "v" behind and no words.
+
+    `extra` is the user's own list (inject.terminal_classes): on a desktop that
+    cannot name the focused window, such as COSMIC, that is the only way left
+    to tell a terminal from a GUI app.
     """
     name = (window_class or "").strip().lower()
     if not name:
         return False
-    return name in TERMINALS or name.rsplit(".", 1)[-1] in TERMINALS
+    names = {terminal.lower() for terminal in TERMINALS}
+    names.update(str(item).strip().lower() for item in extra or () if str(item).strip())
+    return name in names or name.rsplit(".", 1)[-1] in names
 
 
 # --------------------------------------------------------------------------- #
@@ -469,7 +504,8 @@ def _paste_via_clipboard(text: str, cfg: config.Config, window_class: str) -> st
     else:
         raise InjectError("clipboard did not take the text")
     shortcut = str(cfg.get("inject.paste_shortcut", "ctrl+v"))
-    if is_terminal(window_class):
+    extra = cfg.get("inject.terminal_classes", []) or []
+    if is_terminal(window_class, extra if isinstance(extra, (list, tuple)) else []):
         shortcut = str(cfg.get("inject.terminal_paste_shortcut", "ctrl+shift+v"))
     try:
         backend = _send_shortcut(shortcut)
@@ -486,7 +522,7 @@ def _paste_via_clipboard(text: str, cfg: config.Config, window_class: str) -> st
                     clipboard_write(previous)
 
             threading.Thread(target=restore, name="clipboard-restore", daemon=True).start()
-    return backend
+    return f"{backend} ({shortcut})"
 
 
 def _ydotool_type(text: str, delay_ms: int) -> None:

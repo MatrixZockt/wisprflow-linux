@@ -300,6 +300,8 @@ replacements = [["pipe wire", "PipeWire"]]
 [inject]
 method = "auto"            # auto | paste | type | ydotool | xdotool
 terminal_paste_shortcut = "ctrl+shift+v"
+# Terminals this desktop cannot name for us (COSMIC Terminal is built in):
+terminal_classes = ["com.system76.CosmicTerm"]
 
 [ui]
 overlay = true
@@ -488,6 +490,24 @@ names the backend that sent the chord, and `inject.method = "ydotool"` or
 `"xdotool"` pins it to one. On compositors that cannot name the focused window
 (COSMIC), ydotool is the only path whose modifier is guaranteed to arrive —
 the `ydotool daemon` line in `whispr doctor` is the one to check first.
+
+**On COSMIC, dictating into a terminal leaves a `v`** — COSMIC names no focused
+window: `cosmic-comp` does not implement the wlr foreign-toplevel manager, its
+ext list protocol carries no activated state, and `cosmic-term` does not enable
+accessibility, so nothing can tell Whispr that the target is a terminal. It
+sends Ctrl+V, and the shell reads that as "insert the next key literally" —
+the chord's own `v`. Two ways to give Whispr the name, either is enough:
+
+- `cosmic-ext-window-helper` (pipx/uv), which asks COSMIC's own toplevel
+  protocol: `pipx install cosmic-ext-window-helper`. Whispr uses it when it is
+  on `PATH` and logs the app it named.
+- name the terminal yourself in `~/.config/whispr/config.toml` —
+  `[inject] terminal_classes = ["com.system76.CosmicTerm"]` — then restart the
+  daemon. `whispr doctor` shows the focused app and which chord it will use,
+  so you can confirm it says `ctrl+shift+v` before dictating.
+
+COSMIC Terminal is already in Whispr's built-in list, so only an unusual
+terminal needs the config line. Whispr does not install either of these.
 
 **Nothing recorded** — `whispr devices`, then set `audio.source`.
 

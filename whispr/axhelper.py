@@ -19,6 +19,9 @@ import subprocess
 import sys
 
 TEXT_ROLES = {"entry", "text", "password text", "document text", "paragraph"}
+# A terminal has no text field to read, but its role still tells the client
+# which paste chord to send: ctrl+v is quoted-insert in a shell, not paste.
+TERMINAL_ROLES = {"terminal"}
 SECURE_ROLES = {"password text"}
 CONTENTS_LIMIT = 500
 AFTER_LIMIT = 200
@@ -150,6 +153,7 @@ def context(app_hint: str = "") -> dict:
         return {"ok": False, "error": f"AT-SPI unavailable: {exc}"}
     desktop = Atspi.get_desktop(0)
     focused = None
+    terminal_node = None
     candidates = []
     for node in _walk(desktop, Atspi):
         role = ""
@@ -158,6 +162,8 @@ def context(app_hint: str = "") -> dict:
         except Exception:  # noqa: BLE001
             continue
         if role not in TEXT_ROLES:
+            if role in TERMINAL_ROLES and "focused" in _states(node, Atspi):
+                terminal_node = node
             continue
         states = _states(node, Atspi)
         if "focused" in states:
@@ -174,7 +180,13 @@ def context(app_hint: str = "") -> dict:
         if focused is None and not hint:
             focused = candidates[0]
     if focused is None:
-        return {"ok": False, "error": "no focused text field"}
+        payload = {"ok": False, "error": "no focused text field"}
+        # The focused terminal has no readable field, but naming it is what
+        # keeps its dictation out of "a shell printed a v" territory.
+        if terminal_node is not None:
+            payload["role"] = "terminal"
+            payload["app"] = _app_of(terminal_node)
+        return payload
 
     role = ""
     try:

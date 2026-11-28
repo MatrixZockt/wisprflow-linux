@@ -18,7 +18,7 @@ from typing import Any
 
 from . import audio, ax, config, history, inject, ipc, stt, textfmt
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 
 
 def log(message: str) -> None:
@@ -511,7 +511,11 @@ class Daemon:
         inject_started = time.monotonic()
         # On GNOME the compositor cannot name the focused window; AT-SPI can, and
         # without it a terminal is not recognised as one (see inject.is_terminal).
+        # A terminal reports no text field, only its role -- and that role is
+        # the only thing that gets it ctrl+shift+v instead of a bare "v".
         target = app or str((ax_context or {}).get("app") or "")
+        if str((ax_context or {}).get("role") or "") == "terminal":
+            target = "terminal"
         try:
             injected_with = inject.inject(text, self.cfg, window_class=target)
         except Exception as exc:

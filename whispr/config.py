@@ -90,6 +90,9 @@ DEFAULTS: dict[str, Any] = {
         "method": "auto",
         # Clipboard shortcut for terminals when using paste.
         "terminal_paste_shortcut": "ctrl+shift+v",
+        # Extra window classes to treat as terminals. Needed only on desktops
+        # that cannot name the focused window (COSMIC): e.g. ["cosmic-term"].
+        "terminal_classes": [],
         "paste_shortcut": "ctrl+v",
         "restore_clipboard": True,
         # Wait between key events when typing (ms). wtype ignores this.
