@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import wave
+from array import array
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -254,12 +255,122 @@ def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
     return buf.getvalue()
 
 
+def encode_for_upload(data: bytes, cfg: config.Config) -> tuple[bytes, str]:
+    """Compress a recording for the wire, returning ``(bytes, codec)``.
+
+    Dictation is uploaded base64 in a JSON body, so PCM costs about 43 KB per
+    second and the upload is what makes a dictation feel slow. Opus at 24 kbps
+    is roughly a twentieth of that for speech, and the receiving service decodes
+    it. Anything unexpected here falls back to the untouched WAV: a bigger
+    upload is always better than a broken one.
+    """
+    if str(cfg.get("stt.upload_format", "opus")).lower() != "opus":
+        return data, "wav"
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return data, "wav"
+    bitrate = max(6, int(float(cfg.get("stt.upload_bitrate", 24) or 24)))
+    command = [
+        ffmpeg,
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-f",
+        "wav",
+        "-i",
+        "pipe:0",
+        "-c:a",
+        "libopus",
+        "-b:a",
+        f"{bitrate}k",
+        "-ar",
+        "16000",
+        "-ac",
+        "1",
+        "-f",
+        "ogg",
+        "pipe:1",
+    ]
+    try:
+        result = subprocess.run(command, input=data, capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return data, "wav"
+    if result.returncode != 0 or not result.stdout:
+        return data, "wav"
+    return result.stdout, "opus"
+
+
 def wav_duration(data: bytes) -> float:
     try:
         with wave.open(io.BytesIO(data), "rb") as wav:
             return wav.getnframes() / float(wav.getframerate() or 1)
     except Exception:
         return 0.0
+
+
+def split_wav(data: bytes, max_seconds: float, overlap: float = 0.25, search: float = 3.0) -> list[bytes]:
+    """Cut a WAV into pieces no longer than ``max_seconds``.
+
+    Dictation services stop listening after roughly half a minute of audio and
+    drop the rest without saying so, so a long take has to be sent in pieces.
+    Each cut is placed on the quietest 40 ms inside the last few seconds of the
+    window, which lands between words nearly every time; ``overlap`` repeats a
+    sliver at the start of the next piece so a word spanning the cut is never
+    lost, and the duplicate is removed again when the texts are joined.
+
+    Returns a single-element list when the audio already fits.
+    """
+    try:
+        with wave.open(io.BytesIO(data), "rb") as wav:
+            rate = wav.getframerate() or 16000
+            width = wav.getsampwidth()
+            channels = wav.getnchannels()
+            frames = wav.readframes(wav.getnframes())
+    except Exception:
+        return [data]
+    if width != 2 or channels != 1 or not frames:
+        return [data]
+
+    samples = array("h")
+    samples.frombytes(frames[: len(frames) // 2 * 2])
+    cap = max(1.0, float(max_seconds))
+    total = len(samples)
+    if total / rate <= cap:
+        return [data]
+
+    step = max(1, int(0.01 * rate))
+    window = max(1, int(0.04 * rate))
+    overlap_samples = max(0, int(overlap * rate))
+    spans: list[tuple[int, int]] = []
+    pos = 0
+    while (total - pos) / rate > cap:
+        low = pos + int(max(cap - search, cap * 0.5) * rate)
+        high = pos + int(cap * rate)
+        cut = high
+        best = None
+        for start in range(low, max(low + 1, high - window), step):
+            piece = samples[start : start + window]
+            energy = sum(abs(value) for value in piece) / len(piece)
+            if best is None or energy < best:
+                best, cut = energy, start
+        # Sit in the middle of the quiet stretch, so the samples either side of
+        # the cut are in the gap too.
+        cut = min(high, cut + window // 2)
+        cut = max(cut, pos + int(1.0 * rate))
+        spans.append((pos, cut))
+        pos = max(cut - overlap_samples, pos + int(0.5 * rate))
+    spans.append((pos, total))
+
+    pieces: list[bytes] = []
+    for start, end in spans:
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(rate)
+            out.writeframes(samples[start:end].tobytes())
+        pieces.append(buf.getvalue())
+    return pieces
 
 
 # --------------------------------------------------------------------------- #

@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import config
+from . import audio, config
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_RATE = 16000
@@ -727,11 +727,50 @@ class RemoteEngine:
 # --------------------------------------------------------------------------- #
 
 
+def stitch_chunk_texts(parts: list[str]) -> str:
+    """Join per-chunk transcripts, dropping the words they share.
+
+    Chunks overlap by a fraction of a second so no word falls between them, so
+    the last words of one chunk and the first words of the next can be the same
+    words. Punctuation and casing are ignored while comparing, because the
+    formatter capitalises each piece on its own.
+    """
+    def normalise(word: str) -> str:
+        return "".join(ch for ch in word.lower() if ch.isalnum() or ch in "'")
+
+    joined = ""
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        if not joined:
+            joined = part
+            continue
+        left = joined.split()
+        right = part.split()
+        # Two words or more: a single repeated word is far more often a real
+        # word that happens to end one piece and start the next ("...done."
+        # / "Done tasks...") than the same word spoken twice across the cut.
+        shared = 0
+        for size in range(min(8, len(left), len(right)), 1, -1):
+            if [normalise(w) for w in left[-size:]] == [normalise(w) for w in right[:size]]:
+                shared = size
+                break
+        rest = right[shared:]
+        if rest:
+            joined += " " + " ".join(rest)
+    return joined.strip()
+
+
 class WisprEngine:
     """The real Wispr Flow service, reached natively over HTTPS.
 
     Audio goes to https://api.wisprflow.ai/llm/dictation exactly as their
     desktop client sends it; the transcript comes back already formatted.
+
+    The service transcribes only about half a minute of a single request and
+    silently ignores whatever follows, so longer takes are sent in overlapping
+    pieces and stitched back together.
     """
 
     name = "wispr"
@@ -740,6 +779,19 @@ class WisprEngine:
     # memory. Re-fetching both on every dictation cost about three seconds
     # before the audio even left the machine.
     CONTEXT_TTL = 120.0
+    # The cut-off is around 30 s of audio; staying well under it keeps each
+    # piece comfortably inside what the service actually listens to.
+    CHUNK_SECONDS = 20.0
+
+    EMPTY_TEXTBOX = {
+        "contents": "",
+        "beforeText": "",
+        "selectedText": "",
+        "afterText": "",
+        "accessibilityIsFunctioning": False,
+        "couldNotGetTextBoxInfo": True,
+        "isEditable": False,
+    }
 
     def __init__(self, cfg: config.Config):
         self.cfg = cfg
@@ -748,6 +800,8 @@ class WisprEngine:
         self._prefs: dict[str, Any] | None = None
         self._dictionary: list[str] = []
         self._context_at = 0.0
+        self._context_lock = threading.Lock()
+        self._refreshing = False
 
     def _load(self):
         from . import wispr_api
@@ -790,12 +844,41 @@ class WisprEngine:
         threading.Thread(target=run, name="wispr-warm", daemon=True).start()
 
     def _context(self) -> tuple[dict[str, Any], list[str]]:
-        """Account preferences and dictionary, cached and fetched together."""
-        from . import flow
+        """Account preferences and dictionary, cached and fetched together.
 
+        Refreshing them costs about a second. Once they are known, an expired
+        copy is handed back as-is and refreshed behind the dictation, so the
+        fetch never sits between the user releasing the key and their words
+        landing in the field.
+        """
         fresh = self._prefs is not None and time.monotonic() - self._context_at < self.CONTEXT_TTL
         if fresh:
             return dict(self._prefs or {}), list(self._dictionary)
+        if self._prefs is not None:
+            self._refresh_async()
+            return dict(self._prefs), list(self._dictionary)
+        return self._fetch_context()
+
+    def _refresh_async(self) -> None:
+        with self._context_lock:
+            if self._refreshing:
+                return
+            self._refreshing = True
+
+        def run() -> None:
+            try:
+                self._fetch_context()
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                with self._context_lock:
+                    self._refreshing = False
+
+        threading.Thread(target=run, name="wispr-context", daemon=True).start()
+
+    def _fetch_context(self) -> tuple[dict[str, Any], list[str]]:
+        from . import flow
+
         prefs: dict[str, Any] = {}
         dictionary: list[str] = []
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -871,31 +954,59 @@ class WisprEngine:
             previous_language = ""
 
         started = time.monotonic()
-        result = wispr_api.dictate(
-            auth,
-            wav,
-            self.cfg,
-            app_name=app_name,
-            previous_text=previous_text,
-            app_type=app_type or flow.app_type_for(app_name),
-            clipboard_text=clipboard_text,
-            prefs=prefs,
-            dictionary=dictionary,
-            prev_asr=previous_asr,
-            prev_language=previous_language or None,
-            textbox=textbox,
-            ocr_context=ocr_context,
-        )
-        text = wispr_api.result_text(result)
+        limit = float(self.cfg.get("stt.chunk_seconds", self.CHUNK_SECONDS) or 0)
+        pieces = audio.split_wav(wav, limit) if limit > 0 else [wav]
+        texts: list[str] = []
+        raws: list[str] = []
+        languages: list[str] = []
+        model = "wispr-canto"
+        entity_id = ""
+        for index, piece in enumerate(pieces):
+            options = dict(
+                app_name=app_name,
+                # A piece is its own sentence: handing the service the previous
+                # text makes it return old + new, which would double the words.
+                previous_text=previous_text if index == 0 else "",
+                app_type=app_type or flow.app_type_for(app_name),
+                clipboard_text=clipboard_text,
+                prefs=prefs,
+                dictionary=dictionary,
+                prev_asr=previous_asr if index == 0 else "",
+                prev_language=(previous_language or None) if index == 0 else None,
+                # Only the first piece sits at the real caret; the others start
+                # where the previous piece ended.
+                textbox=textbox if index == 0 else dict(self.EMPTY_TEXTBOX),
+                ocr_context=ocr_context,
+            )
+            wire, codec = audio.encode_for_upload(piece, self.cfg)
+            try:
+                result = wispr_api.dictate(auth, wire, self.cfg, **options)
+            except wispr_api.WisprAuthError:
+                raise
+            except wispr_api.WisprAPIError as exc:
+                if codec == "wav":
+                    raise
+                # An upload the service will not take is not worth a lost
+                # dictation: send the same audio as plain WAV once.
+                _log(f"{codec} upload refused ({exc}); retrying as wav")
+                result = wispr_api.dictate(auth, piece, self.cfg, **options)
+            texts.append(wispr_api.result_text(result))
+            raws.append(str(result.get("asr_text") or ""))
+            languages.append(str(result.get("detected_language") or ""))
+            model = str(result.get("model") or model)
+            entity_id = entity_id or str(result.get("transcript_entity_uuid") or "")
+        if len(pieces) > 1:
+            _log(f"dictation sent in {len(pieces)} pieces ({limit:.0f}s limit)")
+        text = stitch_chunk_texts(texts)
         self._warm_error = ""
         return Transcript(
             text=text,
-            language=str(result.get("detected_language") or ""),
+            language=next((lang for lang in languages if lang), ""),
             elapsed=time.monotonic() - started,
             backend="wispr/cloud",
-            model=str(result.get("model") or "wispr-canto"),
-            raw=str(result.get("asr_text") or ""),
-            entity_id=str(result.get("transcript_entity_uuid") or ""),
+            model=model,
+            raw=stitch_chunk_texts(raws),
+            entity_id=entity_id,
         )
 
 

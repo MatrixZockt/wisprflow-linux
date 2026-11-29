@@ -116,6 +116,7 @@ resident in memory.
 | Hotkey | your user in the `input` group |
 | Insertion | clipboard + `ydotool` paste chord (instant, layout-proof); `wtype`/`xdotool` fallbacks |
 | Clipboard | `wl-clipboard` or `xclip` |
+| Speed (optional) | `ffmpeg` — uploads dictation as Opus instead of WAV, about a twentieth of the bytes; without it the WAV is sent |
 | Overlay | `python-gobject`, `gtk4`, `gtk4-layer-shell`, `pycairo` |
 | Python | 3.10+ (installer builds a 3.12 venv with `uv`) |
 
@@ -280,6 +281,9 @@ source = ""                # empty = system default; see `whispr devices`
 [stt]
 backend = "wispr"          # wispr (their servers) | whispercpp | faster | remote
 wispr_timeout = 45         # seconds per dictation request
+chunk_seconds = 20.0       # long takes are sent in pieces this long (0 = never)
+upload_format = "opus"     # opus (small, fast, needs ffmpeg) or wav
+upload_bitrate = 24        # kbps for the Opus upload
 language = "auto"          # or en, de, fr, es, ... (100+)
 
 # Only used by the offline whisper.cpp engine:
@@ -421,9 +425,11 @@ Useful if you have a Groq/OpenAI key and no Wispr account.
 | [`whispr/doctor.py`](whispr/doctor.py) | diagnostics |
 | [`scripts/build-whisper.sh`](scripts/build-whisper.sh) | native whisper.cpp build (CUDA/Vulkan/CPU) |
 
-Pipeline: hotkey press starts `parec` → release stops it → the WAV goes to
-`api.wisprflow.ai/llm/dictation` with the same context their client sends (window
-app + type, account preferences, dictionary, language, previous turn) → the
+Pipeline: hotkey press starts `parec` → release stops it → the recording is
+encoded to Opus (ffmpeg, falling back to WAV) and posted to
+`api.wisprflow.ai/llm/dictation` over a kept-alive connection, with the same
+context their client sends (window app + type, account preferences, dictionary,
+language, previous turn) → the
 formatted text comes back and is pasted into the focused window unchanged → the
 row is uploaded to `/history/upload` so it appears in your account → a copy stays
 in SQLite (text only, no audio).

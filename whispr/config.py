@@ -42,6 +42,13 @@ DEFAULTS: dict[str, Any] = {
         "backend": "wispr",
         # Timeout for a Wispr Flow dictation request (seconds).
         "wispr_timeout": 45,
+        # The service only transcribes about 30 s of one request and drops the
+        # rest, so longer takes are sent in pieces of this length (seconds).
+        # 0 disables splitting.
+        "chunk_seconds": 20.0,
+        # Upload codec: opus (about 1/20th of the bytes, needs ffmpeg) or wav.
+        "upload_format": "opus",
+        "upload_bitrate": 24,
         "model": "large-v3-turbo-q5_0",
         # auto | cuda | cpu (cpu = --no-gpu for whisper.cpp)
         "device": "auto",

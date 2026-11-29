@@ -15,10 +15,13 @@ The tokens belong to your account and never leave this machine.
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import os
 import shutil
+import ssl
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -269,6 +272,66 @@ def enrich_profile(auth: Auth) -> Auth:
 # --------------------------------------------------------------------------- #
 
 
+# A dictation opens a TLS connection that costs about half a second, so the
+# connection is kept for the next request instead of being rebuilt each time.
+# An idle connection may have been closed by the server; that shows up as a
+# failed request and is retried once on a fresh connection, which is never
+# slower than not reusing at all.
+_CONNECTIONS: dict[str, list] = {}  # netloc -> [connection, timeout, lock]
+_CONN_GUARD = threading.Lock()
+
+
+def _connection(
+    netloc: str, timeout: float
+) -> tuple[http.client.HTTPSConnection, threading.Lock]:
+    with _CONN_GUARD:
+        entry = _CONNECTIONS.get(netloc)
+        if entry is None or entry[1] != timeout:
+            if entry is not None:
+                try:
+                    entry[0].close()
+                except Exception:
+                    pass
+            connection = http.client.HTTPSConnection(
+                netloc, timeout=timeout, context=ssl.create_default_context()
+            )
+            entry = [connection, timeout, threading.Lock()]
+            _CONNECTIONS[netloc] = entry
+        return entry[0], entry[2]
+
+
+def _drop_connection(netloc: str, connection: http.client.HTTPSConnection) -> None:
+    with _CONN_GUARD:
+        entry = _CONNECTIONS.get(netloc)
+        if entry is not None and entry[0] is connection:
+            _CONNECTIONS.pop(netloc, None)
+    try:
+        connection.close()
+    except Exception:
+        pass
+
+
+def _https_request(
+    method: str, url: str, body: bytes | None, headers: dict[str, str], timeout: float
+) -> tuple[int, bytes]:
+    parts = urllib.parse.urlsplit(url)
+    target = parts.path + (("?" + parts.query) if parts.query else "")
+    failure: Exception | None = None
+    for _attempt in (1, 2):
+        connection, lock = _connection(parts.netloc, timeout)
+        try:
+            # http.client connections are not safe for concurrent requests; the
+            # daemon may sync history while a dictation is in flight.
+            with lock:
+                connection.request(method, target, body=body, headers=headers)
+                response = connection.getresponse()
+                return response.status, response.read()
+        except (http.client.HTTPException, OSError) as exc:
+            failure = exc
+            _drop_connection(parts.netloc, connection)
+    raise WisprAPIError(f"Wispr request failed: {failure}") from failure
+
+
 def request_json(
     method: str,
     path: str,
@@ -290,25 +353,19 @@ def request_json(
     body = None
     if payload is not None:
         body = json.dumps(payload).encode("utf-8")
-    request = urllib.request.Request(
-        base + path, data=body, method=method, headers=headers
-    )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw = response.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as exc:
-        detail = ""
-        try:
-            detail = exc.read().decode("utf-8", "replace")[:300]
-        except Exception:
-            pass
-        if exc.code == 401:
-            raise WisprAuthError(
-                "Wispr session expired or was rejected — run: whispr login"
-            ) from exc
-        raise WisprAPIError(f"Wispr HTTP {exc.code}: {detail}", exc.code) from exc
+        status, raw_bytes = _https_request(method, base + path, body, headers, timeout)
+    except WisprAPIError:
+        raise
     except Exception as exc:
         raise WisprAPIError(f"Wispr request failed: {exc}") from exc
+    raw = raw_bytes.decode("utf-8", "replace")
+    if status >= 400:
+        if status == 401:
+            raise WisprAuthError(
+                "Wispr session expired or was rejected — run: whispr login"
+            )
+        raise WisprAPIError(f"Wispr HTTP {status}: {raw[:300]}", status)
     if not raw:
         return None
     try:
