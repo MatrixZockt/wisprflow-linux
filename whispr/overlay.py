@@ -100,6 +100,11 @@ LABEL_MAX_W = 220
 LABEL_PAD = 12
 MARK_W, MARK_GAP = 12.0, 8.0
 
+# Above Gtk.STYLE_PROVIDER_PRIORITY_USER (800), which is where the desktop's
+# gtk.css lives: a window background there is what put square corners behind
+# the pill after a restart.
+_CSS_PRIORITY = 900
+
 PAD = 2  # window slack around the capsule (keeps the surface honest)
 # Flow sits just above the Windows taskbar; here the same spot is above the
 # shell's desktop indicator, so the pill clears it instead of sitting on it.
@@ -167,10 +172,20 @@ class Overlay:
         self.win.set_can_focus(False)
         self.win.add_css_class("whispr-overlay")
 
+        # The transparent surface has to win against the desktop's own GTK
+        # stylesheet, which paints every window (``window { background-color:
+        # ... }``) at the USER priority (800). The application priority (600)
+        # loses to that, and the surface then shows an opaque rectangle behind
+        # the rounded capsule -- square corners around a pill. Register above
+        # 800 so the pill stays transparent whatever the desktop theme does.
         css = Gtk.CssProvider()
-        css.load_from_data(b"window.whispr-overlay { background: transparent; }")
+        css.load_from_data(
+            b"window.whispr-overlay, window.whispr-overlay.background,"
+            b" window.whispr-overlay > * { background: transparent;"
+            b" background-image: none; box-shadow: none; border: none; }"
+        )
         Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            Gdk.Display.get_default(), css, _CSS_PRIORITY
         )
 
         self.area = Gtk.DrawingArea()
