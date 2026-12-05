@@ -133,3 +133,117 @@ def test_engine_is_ready_only_when_signed_in(tmp_path, monkeypatch):
     ready, detail = __import__("whispr.stt", fromlist=["stt"]).engine_ready(cfg)
     assert not ready
     assert "login" in detail
+
+
+def _jwt(exp: int) -> str:
+    payload = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=")
+    return f"head.{payload}.sig"
+
+
+def test_refresh_auth_rotates_the_session_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(wispr_api.config, "config_dir", lambda: tmp_path)
+    stale = make_auth(access_token=_jwt(int(time.time()) + 60), refresh_token="old-ref")
+    wispr_api.save_auth(stale)
+    seen = {}
+
+    def fake_request(method, url, body, headers, timeout):
+        seen["url"] = url
+        seen["body"] = json.loads(body)
+        seen["api_key"] = bool(headers.get("apikey"))
+        fresh = _jwt(int(time.time()) + 604800)
+        return 200, json.dumps(
+            {"access_token": fresh, "refresh_token": "new-ref", "expires_in": 604800}
+        ).encode()
+
+    monkeypatch.setattr(wispr_api, "_https_request", fake_request)
+    auth = wispr_api.refresh_auth(stale.access_token)
+
+    assert "grant_type=refresh_token" in seen["url"]
+    assert seen["body"] == {"refresh_token": "old-ref"}
+    assert seen["api_key"]
+    assert auth.access_token != stale.access_token
+    stored = wispr_api.load_auth()
+    assert stored is not None
+    assert stored.access_token == auth.access_token
+    assert stored.refresh_token == "new-ref"
+    assert not stored.expired()
+    assert (tmp_path / "auth.json").stat().st_mode & 0o777 == 0o600
+
+
+def test_refresh_auth_surfaces_a_revoked_session(tmp_path, monkeypatch):
+    monkeypatch.setattr(wispr_api.config, "config_dir", lambda: tmp_path)
+    wispr_api.save_auth(make_auth(refresh_token="dead-ref"))
+    monkeypatch.setattr(
+        wispr_api, "_https_request", lambda *a, **k: (400, b'{"error":"invalid_grant"}')
+    )
+    try:
+        wispr_api.refresh_auth()
+    except wispr_api.WisprAuthError as exc:
+        assert "login" in str(exc)
+    else:
+        raise AssertionError("a revoked refresh token must ask for a sign-in")
+
+
+def test_refresh_auth_keeps_a_token_another_process_renewed(tmp_path, monkeypatch):
+    monkeypatch.setattr(wispr_api.config, "config_dir", lambda: tmp_path)
+    live = make_auth(access_token=_jwt(int(time.time()) + 604800), refresh_token="live-ref")
+    wispr_api.save_auth(live)
+
+    def no_request(*_args, **_kwargs):
+        raise AssertionError("a live token on disk must not be refreshed again")
+
+    monkeypatch.setattr(wispr_api, "_https_request", no_request)
+    auth = wispr_api.refresh_auth("the-old-token")
+    assert auth.access_token == live.access_token
+
+
+def test_ensure_auth_leaves_a_fresh_session_alone(tmp_path, monkeypatch):
+    monkeypatch.setattr(wispr_api.config, "config_dir", lambda: tmp_path)
+    live = make_auth(access_token=_jwt(int(time.time()) + 604800), refresh_token="ref")
+    wispr_api.save_auth(live)
+
+    def no_request(*_args, **_kwargs):
+        raise AssertionError("a week-old token is not refreshed on every call")
+
+    monkeypatch.setattr(wispr_api, "_https_request", no_request)
+    assert wispr_api.ensure_auth().access_token == live.access_token
+
+
+def test_ensure_auth_renews_a_session_that_expired_while_the_machine_was_off(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(wispr_api.config, "config_dir", lambda: tmp_path)
+    expired_at = int(time.time()) - 3600
+    wispr_api.save_auth(
+        make_auth(
+            access_token=_jwt(expired_at),
+            refresh_token="ref",
+            expires_at=float(expired_at),
+        )
+    )
+    fresh = _jwt(int(time.time()) + 604800)
+    monkeypatch.setattr(
+        wispr_api,
+        "_https_request",
+        lambda *a, **k: (
+            200,
+            json.dumps({"access_token": fresh, "refresh_token": "ref-2"}).encode(),
+        ),
+    )
+    auth = wispr_api.ensure_auth()
+    assert auth.access_token == fresh
+    assert not auth.expired()
+
+
+def test_ensure_auth_without_a_refresh_token_asks_for_login(tmp_path, monkeypatch):
+    monkeypatch.setattr(wispr_api.config, "config_dir", lambda: tmp_path)
+    expired_at = int(time.time()) - 60
+    wispr_api.save_auth(
+        make_auth(access_token=_jwt(expired_at), expires_at=float(expired_at))
+    )
+    try:
+        wispr_api.ensure_auth()
+    except wispr_api.WisprAuthError as exc:
+        assert "login" in str(exc)
+    else:
+        raise AssertionError("an expired token with nothing to renew it must not pass")

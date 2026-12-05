@@ -28,6 +28,8 @@ import urllib.parse
 import urllib.request
 import uuid
 import webbrowser
+from contextlib import contextmanager
+from fcntl import LOCK_EX, LOCK_UN, flock
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -39,6 +41,22 @@ WEB_BASE = "https://wisprflow.ai"
 DEVICE_POLL = API_BASE + "/device/poll"
 PROFILE_PATH = "/api/v1/user/profile"
 DICTATION_PATH = "/llm/dictation"
+
+# The session behind a device-code login is a Supabase session: its access
+# token lasts a week and the refresh token can mint a new one without the
+# browser. Refreshing here is what keeps a signed-in machine signed in across
+# restarts and reboots instead of asking for the login link again.
+SUPABASE_BASE = "https://dodjkfqhwrzqjwkfnthl.supabase.co"
+SUPABASE_ANON_KEY = (
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ"
+    "lZiI6ImRvZGprZnFod3J6cWp3a2ZudGhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE"
+    "3MTk4ODQzMDcsImV4cCI6MjAzNTQ2MDMwN30.h6EeQ_6kqFeznH25icVUX0Szn9_"
+    "_kc8HoSXAsxxBWG8"
+)
+TOKEN_REFRESH_URL = SUPABASE_BASE + "/auth/v1/token?grant_type=refresh_token"
+# Renew a day before the token dies, so a machine that is switched off for an
+# evening comes back with a live session.
+REFRESH_AHEAD = 24 * 3600.0
 
 USER_AGENT = "whispr-linux/0.1"
 
@@ -109,6 +127,35 @@ class Auth:
         )
 
 
+@contextmanager
+def _auth_lock():
+    """Serialise refreshes across the app, the daemon and the CLI.
+
+    The refresh token rotates on every use, so two processes refreshing at the
+    same moment would invalidate each other's copy. The lock is a separate
+    file: auth.json itself is replaced atomically.
+    """
+    path = auth_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(path.with_suffix(".lock"), "a+")
+    except OSError:
+        yield
+        return
+    try:
+        try:
+            flock(handle.fileno(), LOCK_EX)
+        except OSError:
+            pass
+        yield
+    finally:
+        try:
+            flock(handle.fileno(), LOCK_UN)
+        except OSError:
+            pass
+        handle.close()
+
+
 def load_auth() -> Auth | None:
     path = auth_path()
     if not path.exists():
@@ -127,7 +174,9 @@ def load_auth() -> Auth | None:
 def save_auth(auth: Auth) -> Path:
     path = auth_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
+    # A unique name per writer: the app and the daemon can both save, and a
+    # shared temp path would let one truncate the other's file mid-write.
+    tmp = path.with_name(f"auth.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(asdict(auth), indent=2), encoding="utf-8")
     try:
         os.chmod(tmp, 0o600)
@@ -135,6 +184,78 @@ def save_auth(auth: Auth) -> Path:
         pass
     tmp.replace(path)
     return path
+
+
+def refresh_auth(stale_token: str = "") -> Auth:
+    """Swap the stored session for a new one, without a browser.
+
+    ``stale_token`` is the access token the caller just found unusable. If the
+    file already holds a different, live token another process refreshed it,
+    and that one is returned instead of spending the refresh token again.
+    """
+    with _auth_lock():
+        current = load_auth()
+        if current is None:
+            raise WisprAuthError("not signed in — run: whispr login")
+        if (
+            stale_token
+            and current.access_token != stale_token
+            and not current.expired(skew=120.0)
+        ):
+            return current
+        if not current.refresh_token:
+            raise WisprAuthError("session expired — run: whispr login")
+        payload = json.dumps({"refresh_token": current.refresh_token}).encode("utf-8")
+        headers = {
+            "apikey": SUPABASE_ANON_KEY,
+            "Authorization": "Bearer " + SUPABASE_ANON_KEY,
+            "Content-Type": "application/json",
+            "User-Agent": USER_AGENT,
+        }
+        try:
+            status, raw = _https_request(
+                "POST", TOKEN_REFRESH_URL, payload, headers, 20.0
+            )
+        except WisprAPIError as exc:
+            raise WisprAuthError(f"could not refresh the session: {exc}") from exc
+        if status >= 400:
+            # The refresh token was revoked (password change, sign-out
+            # elsewhere); only a fresh sign-in can recover.
+            raise WisprAuthError("session expired — run: whispr login")
+        try:
+            data = json.loads(raw.decode("utf-8", "replace"))
+        except json.JSONDecodeError as exc:
+            raise WisprAuthError("could not refresh the session") from exc
+        token = str(data.get("access_token") or "")
+        if not token:
+            raise WisprAuthError("could not refresh the session")
+        current.access_token = token
+        current.refresh_token = str(data.get("refresh_token") or current.refresh_token)
+        current.expires_at = _jwt_expiry(token) or (
+            time.time() + float(data.get("expires_in") or 0)
+        )
+        current.saved_at = time.time()
+        save_auth(current)
+        return current
+
+
+def ensure_auth(ahead: float = REFRESH_AHEAD) -> Auth:
+    """Return a usable session, renewing it first when it is about to die."""
+    auth = load_auth()
+    if auth is None:
+        raise WisprAuthError("not signed in — run: whispr login")
+    expires_at = getattr(auth, "expires_at", 0.0) or 0.0
+    if expires_at and expires_at <= time.time() + ahead:
+        if getattr(auth, "refresh_token", ""):
+            try:
+                return refresh_auth(auth.access_token)
+            except WisprAuthError:
+                if auth.expired():
+                    raise
+                return auth
+        if auth.expired():
+            raise WisprAuthError("session expired — run: whispr login")
+    return auth
 
 
 def clear_auth() -> None:

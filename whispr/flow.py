@@ -76,12 +76,9 @@ class FlowError(RuntimeError):
 
 
 def _auth() -> wispr_api.Auth:
-    auth = wispr_api.load_auth()
-    if auth is None:
-        raise wispr_api.WisprAuthError("not signed in — run: whispr login")
-    if auth.expired():
-        raise wispr_api.WisprAuthError("session expired — run: whispr login")
-    return auth
+    # ensure_auth renews a session that is about to expire, so a machine that
+    # was off for a week still comes back signed in.
+    return wispr_api.ensure_auth()
 
 
 def _request(
@@ -105,10 +102,27 @@ def _request(
         "Expires": "0",
     }
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
-    request = urllib.request.Request(url, data=body, method=method, headers=headers)
-    try:
+
+    def send(token: str) -> str:
+        headers["Authorization"] = token
+        request = urllib.request.Request(url, data=body, method=method, headers=headers)
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw = response.read().decode("utf-8", "replace")
+            return response.read().decode("utf-8", "replace")
+
+    try:
+        try:
+            raw = send(auth.access_token)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 401:
+                raise
+            # The server rejected a token that had not expired locally: it was
+            # signed out or rotated elsewhere. Mint a new one and try again.
+            try:
+                exc.read()
+            except Exception:
+                pass
+            refreshed = wispr_api.refresh_auth(auth.access_token)
+            raw = send(refreshed.access_token)
     except urllib.error.HTTPError as exc:
         detail = ""
         try:
@@ -120,6 +134,8 @@ def _request(
                 "Wispr session expired or was rejected — run: whispr login"
             ) from exc
         raise FlowError(f"HTTP {exc.code}: {detail}", ) from exc
+    except wispr_api.WisprAuthError:
+        raise
     except Exception as exc:
         raise FlowError(f"request failed: {exc}") from exc
     if not raw:

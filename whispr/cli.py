@@ -142,11 +142,21 @@ def cmd_login(args: argparse.Namespace) -> int:
     from . import wispr_api
 
     existing = wispr_api.load_auth()
-    if existing and not args.force and not existing.expired():
-        print(f"already signed in as {existing.email or existing.name or 'your account'}")
-        print(f"session: {wispr_api.auth_path()}")
-        print("use --force to sign in again")
-        return 0
+    if existing and not args.force:
+        # A stored refresh token mints a new session without the browser, so
+        # an old login is renewed here instead of sent through the link again.
+        try:
+            fresh = wispr_api.ensure_auth()
+        except wispr_api.WisprAuthError:
+            fresh = None
+        if fresh is not None:
+            print(f"already signed in as {fresh.email or fresh.name or 'your account'}")
+            if fresh.expires_at:
+                left = fresh.expires_at - time.time()
+                print(f"session valid for {_human_seconds(left)}")
+            print(f"session: {wispr_api.auth_path()}")
+            print("use --force to sign in again")
+            return 0
 
     print("Signing in to Wispr Flow (this is their real backend, your account).")
     print("No Flow account yet? Create one at https://wisprflow.ai — this client")
@@ -208,9 +218,12 @@ def cmd_account(args: argparse.Namespace) -> int:
     if auth.expires_at:
         left = auth.expires_at - time.time()
         state = "expired" if left <= 0 else f"valid for {_human_seconds(left)}"
+        if left <= 0 and auth.refresh_token:
+            state += " (renews automatically)"
         print(f"token:    {state}")
     else:
         print("token:    stored")
+    print(f"renewal:  {'refresh token stored' if auth.refresh_token else 'none'}")
     print(f"backend:  {config.Config.load().get('stt.backend')}")
     print(f"session:  {wispr_api.auth_path()}")
     return 0

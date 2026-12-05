@@ -280,3 +280,58 @@ def test_pull_meetings_takes_the_account_rows_and_the_watermark(monkeypatch):
     assert calls[-1]["payload"]["last_sync_time"] == "99"
     assert [row["id"] for row in rows] == ["meeting-1"]
     assert watermark == "1234"
+
+
+def test_a_rejected_session_is_renewed_and_the_call_retried(tmp_path, monkeypatch):
+    import io
+    import urllib.error
+
+    monkeypatch.setattr(wispr_api.config, "config_dir", lambda: tmp_path)
+    wispr_api.save_auth(
+        make_auth(
+            access_token="retired-token",
+            refresh_token="ref-1",
+            # Locally valid: only the server's 401 can trigger the renewal.
+            expires_at=time.time() + 604800,
+        )
+    )
+    fresh = _jwt(int(time.time()) + 604800)
+    monkeypatch.setattr(
+        wispr_api,
+        "_https_request",
+        lambda *a, **k: (
+            200,
+            json.dumps({"access_token": fresh, "refresh_token": "ref-2"}).encode(),
+        ),
+    )
+    tokens = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def read(self):
+            return b'{"preferences": {}}'
+
+    def fake_urlopen(request, timeout=30.0):
+        tokens.append(request.get_header("Authorization"))
+        if tokens[-1] == "retired-token":
+            raise urllib.error.HTTPError(
+                request.full_url, 401, "rejected", {}, io.BytesIO(b"denied")
+            )
+        return Response()
+
+    monkeypatch.setattr(flow.urllib.request, "urlopen", fake_urlopen)
+    assert flow.preferences() == {}
+    # The retired token once, then the renewed one — and never a third try.
+    assert tokens == ["retired-token", fresh]
+
+
+def _jwt(exp: int) -> str:
+    import base64
+
+    payload = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=")
+    return f"head.{payload}.sig"

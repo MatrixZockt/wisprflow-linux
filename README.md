@@ -329,9 +329,12 @@ whispr config --set stt.backend=whispercpp
 whispr model --download
 ```
 
-Token lifetimes are read from the JWT: `whispr account` shows the remaining
-validity, and `whispr login` refreshes it when it finally expires (roughly a
-week with a normal session).
+Session lifetimes are read from the JWT: `whispr account` shows the remaining
+validity. When the access token nears its end (roughly a week) the client
+renews it in the background with the stored refresh token — no browser, no
+`whispr login`. A restart or a powered-off machine comes back signed in; only
+a session revoked elsewhere (signed out, password changed) needs the login
+link again.
 
 **History in your account.** A dictation only carries its words to the account
 when the account allows sharing. Flow stores that as one switch in two

@@ -806,8 +806,15 @@ class WisprEngine:
     def _load(self):
         from . import wispr_api
 
-        if self._auth is None:
-            self._auth = wispr_api.load_auth()
+        # Read the stored session each time: the app, the CLI or another
+        # process may have renewed it since this engine started, and holding
+        # a cached copy would keep using the token the server just retired.
+        try:
+            self._auth = wispr_api.ensure_auth()
+            self._warm_error = ""
+        except wispr_api.WisprAuthError as exc:
+            self._auth = None
+            self._warm_error = str(exc)
         return self._auth
 
     def info(self) -> dict[str, Any]:
@@ -827,12 +834,7 @@ class WisprEngine:
         def run() -> None:
             auth = self._load()
             if auth is None:
-                self._warm_error = "not signed in (run: whispr login)"
-                _log(self._warm_error)
-                return
-            if auth.expired():
-                self._warm_error = "session expired (run: whispr login)"
-                _log(self._warm_error)
+                _log(self._warm_error or "not signed in (run: whispr login)")
                 return
             # Preload what the first dictation needs, so the shortcut answers
             # instead of waiting on the account.
@@ -918,9 +920,8 @@ class WisprEngine:
 
         auth = self._load()
         if auth is None:
-            raise STTError("Wispr Flow: not signed in — run: whispr login")
-        if auth.expired():
-            raise STTError("Wispr Flow: session expired — run: whispr login")
+            detail = self._warm_error or "not signed in — run: whispr login"
+            raise STTError(f"Wispr Flow: {detail}")
 
         if not app_name:
             try:
@@ -1031,11 +1032,10 @@ def engine_ready(cfg: config.Config) -> tuple[bool, str]:
     if backend in ("wispr", "wisprflow", "flow", "cloud"):
         from . import wispr_api
 
-        auth = wispr_api.load_auth()
-        if auth is None:
-            return False, "not signed in (run: whispr login)"
-        if auth.expired():
-            return False, "session expired (run: whispr login)"
+        try:
+            auth = wispr_api.ensure_auth()
+        except wispr_api.WisprAuthError as exc:
+            return False, str(exc)
         return True, f"signed in as {auth.email or auth.name or 'account'}"
     if backend in ("remote", "api"):
         env = str(cfg.get("stt.remote_api_key_env", "WHISPR_API_KEY"))

@@ -1343,6 +1343,10 @@ class MainWindow(Adw.ApplicationWindow):
         self._login_busy = False
         self._login_cancel = threading.Event()
         self._login_url = ""
+        self._renewing = False
+        # A failed renewal waits a minute before another attempt, so a server
+        # that is down does not get one request per UI refresh.
+        self._renew_next_at = 0.0
         self._toast_text = ""
         self._toast_at = 0.0
         self._loading_settings = False
@@ -1696,12 +1700,50 @@ class MainWindow(Adw.ApplicationWindow):
             self.root.set_visible_child_name("app")
             self._size_for_state(True)
             return
+        if (
+            auth is not None
+            and auth.refresh_token
+            and time.monotonic() >= self._renew_next_at
+        ):
+            # A stored refresh token renews the session without the browser;
+            # keep the app open while that happens instead of showing the
+            # sign-in canvas on every start.
+            self.root.set_visible_child_name("app")
+            self._size_for_state(True)
+            self._renew_session_async()
+            return
         if auth is not None:
             self._set_auth_status(
                 "Your session expired. Sign in again to keep dictating."
             )
         self.root.set_visible_child_name("auth")
         self._size_for_state(False)
+
+    def _renew_session_async(self) -> None:
+        """Renew an expired session in the background, like their client does."""
+        if self._renewing:
+            return
+        self._renewing = True
+
+        def run() -> None:
+            try:
+                wispr_api.ensure_auth()
+                error = ""
+            except Exception as exc:  # noqa: BLE001
+                error = str(exc)
+            GLib.idle_add(self._renew_session_done, error)
+
+        threading.Thread(target=run, name="wispr-renew", daemon=True).start()
+
+    def _renew_session_done(self, error: str) -> bool:
+        self._renewing = False
+        if error:
+            self._renew_next_at = time.monotonic() + 60.0
+        self._refresh_account()
+        self._sync_gate()
+        if error:
+            self._set_auth_status("Your session expired. Sign in again to keep dictating.")
+        return False
 
     def _size_for_state(self, signed_in: bool) -> None:
         """Flow's login is a small window around the card; the hub is not.
@@ -5326,9 +5368,13 @@ class MainWindow(Adw.ApplicationWindow):
         self.plan_pill.set_text(plan[:14])
         self.account_email.set_text(email)
         if auth.expired():
-            self.account_plan.set_text("Session expired — sign in again.")
-            self.signin_button.set_label("Sign in again")
-            self.signin_button.set_visible(True)
+            if auth.refresh_token and time.monotonic() >= self._renew_next_at:
+                self.account_plan.set_text("Renewing your session…")
+                self.signin_button.set_visible(False)
+            else:
+                self.account_plan.set_text("Session expired — sign in again.")
+                self.signin_button.set_label("Sign in again")
+                self.signin_button.set_visible(True)
         else:
             self.account_plan.set_text(f"{plan} plan · session valid")
             self.signin_button.set_visible(False)
@@ -5415,6 +5461,7 @@ class MainWindow(Adw.ApplicationWindow):
             )
             return False
         self._set_auth_status("Signed in.", busy=False)
+        self._renew_next_at = 0.0
         self.auth_status_box.set_visible(False)
         self._reload_daemon()
         self._ensure_daemon()
