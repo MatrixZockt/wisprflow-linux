@@ -18,7 +18,7 @@ from typing import Any
 
 from . import audio, ax, config, history, inject, ipc, stt, textfmt
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 
 
 def log(message: str) -> None:
